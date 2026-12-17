@@ -1,0 +1,49 @@
+// Map images, coordinate transforms and agent icons from valorant-api.com (fetched in the browser).
+const API = "https://valorant-api.com/v1";
+let mapsP = null, agentsP = null;
+
+function getJSON(url) {
+  return fetch(url).then(r => (r.ok ? r.json() : Promise.reject(r.status))).then(j => j.data);
+}
+
+export function loadImage(src) {
+  return new Promise(res => {
+    const img = new Image();
+    img.crossOrigin = "anonymous";
+    img.onload = () => res(img);
+    img.onerror = () => res(null);
+    img.src = src;
+  });
+}
+
+// Find a map by its internal path (e.g. /Game/Maps/Ascent/Ascent) or display name.
+export async function findMap(key) {
+  if (!key) return null;
+  mapsP ??= getJSON(`${API}/maps`).catch(() => []);
+  const maps = await mapsP;
+  const k = String(key).toLowerCase();
+  const m = maps.find(m => (m.mapUrl || "").toLowerCase() === k)
+    || maps.find(m => (m.displayName || "").toLowerCase() === k)
+    || maps.find(m => k.includes((m.displayName || "@@").toLowerCase()));
+  if (!m || !m.displayIcon) return null;
+  return {
+    name: m.displayName,
+    image: await loadImage(m.displayIcon),
+    // Community formula: minimap u/v from game X/Y (note the swap).
+    toUV: (x, y) => [y * m.xMultiplier + m.xScalarToAdd, x * m.yMultiplier + m.yScalarToAdd],
+  };
+}
+
+export async function agentIcons(names) {
+  agentsP ??= getJSON(`${API}/agents?isPlayableCharacter=true`).catch(() => []);
+  const agents = await agentsP;
+  const out = {};
+  await Promise.all(names.map(async n => {
+    const a = agents.find(a => a.displayName.toLowerCase() === String(n).toLowerCase());
+    if (a?.displayIconSmall) {
+      const img = await loadImage(a.displayIconSmall);
+      if (img) out[n] = { img, src: a.displayIconSmall };
+    }
+  }));
+  return out;
+}

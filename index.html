@@ -1,0 +1,63 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>VRF Viewer — Valorant replays on the minimap</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header class="top">
+  <div class="brand">VRF <span>Viewer</span></div>
+  <div class="matchinfo" id="matchInfo">—</div>
+  <div class="actions">
+    <label class="btn" title="Open a Valorant replay (.vrf) or an exported replay JSON">
+      Open replay
+      <input type="file" id="fileInput" accept=".vrf,.json" hidden>
+    </label>
+    <button class="btn ghost" id="sampleBtn">Sample match</button>
+  </div>
+</header>
+
+<main class="layout">
+  <section class="stage" id="stage">
+    <canvas id="map"></canvas>
+    <div class="drop" id="drop">Drop a .vrf here</div>
+    <div class="toast" id="toast" hidden></div>
+  </section>
+
+  <aside class="side">
+    <div class="score" id="score"></div>
+    <div class="roster" id="roster"></div>
+    <h3>Kill feed</h3>
+    <ol class="feed" id="feed"></ol>
+  </aside>
+</main>
+
+<footer class="controls">
+  <div class="rounds" id="rounds"></div>
+  <div class="transport">
+    <button class="btn icon" id="prevRound" title="Previous round (←)">⏮</button>
+    <button class="btn icon play" id="play" title="Play / pause (space)">▶</button>
+    <button class="btn icon" id="nextRound" title="Next round (→)">⏭</button>
+    <span class="clock" id="clock">0:00</span>
+    <div class="scrub">
+      <input type="range" id="scrub" min="0" max="1000" value="0">
+      <div class="marks" id="marks"></div>
+    </div>
+    <select id="speed" title="Playback speed">
+      <option value="0.5">0.5×</option>
+      <option value="1" selected>1×</option>
+      <option value="2">2×</option>
+      <option value="4">4×</option>
+      <option value="8">8×</option>
+    </select>
+    <label class="tog"><input type="checkbox" id="optTrails" checked> Trails</label>
+    <label class="tog"><input type="checkbox" id="optNames"> Names</label>
+    <label class="tog"><input type="checkbox" id="optCones" checked> Vision</label>
+  </div>
+</footer>
+
+<script type="module" src="js/main.js"></script>
+</body>
+</html>
