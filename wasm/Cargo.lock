@@ -557,12 +557,12 @@ checksum = "ba73ea9cf16a25df0c8caa16c51acb937d5712a8429db78a3ee29d5dcacd3a65"
 [[package]]
 name = "vrf-bitio"
 version = "0.8.2"
-source = "git+https://github.com/yakisoba0728/vrfkit?rev=f8b1b6d#f8b1b6dd8420560b371b92437932e416ccc67717"
+source = "git+https://github.com/declare77/vrfkit?rev=c6d54ef#c6d54ef79c815c76b726f30d340ceb560503407a"
 
 [[package]]
 name = "vrf-container"
 version = "0.8.2"
-source = "git+https://github.com/yakisoba0728/vrfkit?rev=f8b1b6d#f8b1b6dd8420560b371b92437932e416ccc67717"
+source = "git+https://github.com/declare77/vrfkit?rev=c6d54ef#c6d54ef79c815c76b726f30d340ceb560503407a"
 dependencies = [
  "oozextract",
  "thiserror",
@@ -572,7 +572,7 @@ dependencies = [
 [[package]]
 name = "vrf-decode"
 version = "0.8.2"
-source = "git+https://github.com/yakisoba0728/vrfkit?rev=f8b1b6d#f8b1b6dd8420560b371b92437932e416ccc67717"
+source = "git+https://github.com/declare77/vrfkit?rev=c6d54ef#c6d54ef79c815c76b726f30d340ceb560503407a"
 dependencies = [
  "thiserror",
  "vrf-bitio",
@@ -581,7 +581,7 @@ dependencies = [
 [[package]]
 name = "vrf-export"
 version = "0.8.2"
-source = "git+https://github.com/yakisoba0728/vrfkit?rev=f8b1b6d#f8b1b6dd8420560b371b92437932e416ccc67717"
+source = "git+https://github.com/declare77/vrfkit?rev=c6d54ef#c6d54ef79c815c76b726f30d340ceb560503407a"
 dependencies = [
  "smallvec",
  "thiserror",
@@ -590,7 +590,7 @@ dependencies = [
 [[package]]
 name = "vrf-frame"
 version = "0.8.2"
-source = "git+https://github.com/yakisoba0728/vrfkit?rev=f8b1b6d#f8b1b6dd8420560b371b92437932e416ccc67717"
+source = "git+https://github.com/declare77/vrfkit?rev=c6d54ef#c6d54ef79c815c76b726f30d340ceb560503407a"
 dependencies = [
  "thiserror",
  "vrf-bitio",
@@ -600,7 +600,7 @@ dependencies = [
 [[package]]
 name = "vrf-movement"
 version = "0.8.2"
-source = "git+https://github.com/yakisoba0728/vrfkit?rev=f8b1b6d#f8b1b6dd8420560b371b92437932e416ccc67717"
+source = "git+https://github.com/declare77/vrfkit?rev=c6d54ef#c6d54ef79c815c76b726f30d340ceb560503407a"
 dependencies = [
  "thiserror",
  "vrf-bitio",
@@ -609,7 +609,7 @@ dependencies = [
 [[package]]
 name = "vrf-net"
 version = "0.8.2"
-source = "git+https://github.com/yakisoba0728/vrfkit?rev=f8b1b6d#f8b1b6dd8420560b371b92437932e416ccc67717"
+source = "git+https://github.com/declare77/vrfkit?rev=c6d54ef#c6d54ef79c815c76b726f30d340ceb560503407a"
 dependencies = [
  "thiserror",
  "vrf-bitio",
@@ -620,7 +620,7 @@ dependencies = [
 [[package]]
 name = "vrf-schema"
 version = "0.8.2"
-source = "git+https://github.com/yakisoba0728/vrfkit?rev=f8b1b6d#f8b1b6dd8420560b371b92437932e416ccc67717"
+source = "git+https://github.com/declare77/vrfkit?rev=c6d54ef#c6d54ef79c815c76b726f30d340ceb560503407a"
 dependencies = [
  "thiserror",
  "vrf-bitio",
@@ -629,7 +629,7 @@ dependencies = [
 [[package]]
 name = "vrf-transform"
 version = "0.8.2"
-source = "git+https://github.com/yakisoba0728/vrfkit?rev=f8b1b6d#f8b1b6dd8420560b371b92437932e416ccc67717"
+source = "git+https://github.com/declare77/vrfkit?rev=c6d54ef#c6d54ef79c815c76b726f30d340ceb560503407a"
 dependencies = [
  "vrf-bitio",
 ]
@@ -646,7 +646,7 @@ dependencies = [
 [[package]]
 name = "vrfkit"
 version = "0.8.2"
-source = "git+https://github.com/yakisoba0728/vrfkit?rev=f8b1b6d#f8b1b6dd8420560b371b92437932e416ccc67717"
+source = "git+https://github.com/declare77/vrfkit?rev=c6d54ef#c6d54ef79c815c76b726f30d340ceb560503407a"
 dependencies = [
  "smallvec",
  "thiserror",

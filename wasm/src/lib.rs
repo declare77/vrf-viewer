@@ -40,6 +40,11 @@ fn meta_json(meta: &vrfkit::Preamble) -> Value {
 /// Full read. Returns the extraction as JSON, or the reader's error text.
 #[wasm_bindgen]
 pub fn parse(bytes: &[u8]) -> Result<String, JsValue> {
+    extract(bytes).map_err(|e| JsValue::from_str(&e))
+}
+
+/// The extraction behind [`parse`], usable natively for tests.
+pub fn extract(bytes: &[u8]) -> Result<String, String> {
     let mut meta = Value::Null;
     // Pawn and spike actors: guid -> class path (last open wins).
     let mut classes: BTreeMap<u32, String> = BTreeMap::new();
@@ -136,7 +141,7 @@ pub fn parse(bytes: &[u8]) -> Result<String, JsValue> {
     });
 
     if let Err(e) = summary {
-        return Err(JsValue::from_str(&e.to_string()));
+        return Err(e.to_string());
     }
     events.retain(|e| !e.is_null());
 

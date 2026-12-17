@@ -162,12 +162,13 @@ export function buildReplay(raw, opts = {}) {
     const def = r.attackers === "A" ? "B" : "A";
     const dead = side => new Set(inR.filter(e => e.type === "kill" && team.get(+e.victim.slice(1)) === side).map(e => e.victim)).size;
     const size = side => playerIds.filter(ps => team.get(ps) === side && posAt(ps, r.start + 2)).length || 5;
+    const planted = inR.some(e => e.type === "plant");
     if (inR.some(e => e.type === "detonate")) r.winner = r.attackers;
     else if (inR.some(e => e.type === "defuse")) r.winner = def;
-    else if (dead(r.attackers) >= size(r.attackers)) r.winner = def;
-    else if (dead(def) >= size(def) && !inR.some(e => e.type === "plant")) r.winner = r.attackers;
     else if (dead(def) >= size(def)) r.winner = r.attackers;
-    else r.winner = inR.some(e => e.type === "plant") ? null : def;
+    else if (planted) r.winner = r.attackers; // spike went off, or defenders ran out of time to defuse
+    else if (dead(r.attackers) >= size(r.attackers)) r.winner = def;
+    else r.winner = def; // time ran out before a plant
   }
 
   const names = opts.names || {};

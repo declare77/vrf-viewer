@@ -17,12 +17,15 @@ Any static server, e.g. `npx serve .` then open the printed address.
 ## Limits
 - Replays carry no player names, so players show as their agents.
 - Teams are worked out from spawn sides and kills, attackers from who carries the spike.
-  Round winners are inferred from spike events and eliminations.
+  Round winners are inferred from spike events and eliminations (checked on a 13.11 Haven
+  match: 24 rounds, final score 13-11).
 - Health and ability utility are not drawn yet for real replays.
 - Each new Valorant patch needs a vrfkit update before its replays open.
 
 ## How it fits together
-- `wasm/`: Rust bridge crate that runs vrfkit and returns the minimap data as JSON.
+- `wasm/`: Rust bridge crate that runs vrfkit and returns the minimap data as JSON. It builds
+  from the `wasm-single-thread` branch of declare77/vrfkit (v0.8.2 plus a fix so it runs
+  without threads in the browser).
   Build: `cd wasm && cargo build --release --target wasm32-unknown-unknown && wasm-bindgen --target web --no-typescript --out-dir ../pkg target/wasm32-unknown-unknown/release/vrf_wasm.wasm`
 - `pkg/`: the built WebAssembly and its JS glue, committed because Pages has no build step.
 - `js/vrf-worker.js` runs it off the main thread; `js/vrf-model.js` builds players, teams,

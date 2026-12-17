@@ -16,11 +16,14 @@ export function makeRenderer(canvas) {
     S = canvas.width;
   }
 
-  function drawArena() {
+  function drawGrid() {
     ctx.fillStyle = "#151c23"; ctx.fillRect(0, 0, S, S);
     ctx.strokeStyle = "#1f2831"; ctx.lineWidth = 1;
     for (let i = 1; i < 20; i++) { const p = i / 20 * S;
       ctx.beginPath(); ctx.moveTo(p, 0); ctx.lineTo(p, S); ctx.moveTo(0, p); ctx.lineTo(S, p); ctx.stroke(); }
+  }
+  function drawArena() {
+    drawGrid();
     ctx.fillStyle = "#2b3640";
     for (const [x, y, w, h] of ARENA.walls) ctx.fillRect(x * S, y * S, w * S, h * S);
     for (const k of ["A", "B"]) { const [x, y] = ARENA.sites[k];
@@ -35,7 +38,8 @@ export function makeRenderer(canvas) {
     const round = view.round;
 
     if (view.image) { ctx.fillStyle = "#0f1419"; ctx.fillRect(0, 0, S, S); ctx.drawImage(view.image, 0, 0, S, S); }
-    else drawArena();
+    else if (replay.source === "sample") drawArena();
+    else drawGrid(); // real map whose minimap image didn't load
 
     // Utility
     for (const u of replay.utility) {

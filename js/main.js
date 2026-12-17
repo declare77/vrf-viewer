@@ -15,14 +15,26 @@ function toast(msg, ms = 6000) {
   clearTimeout(toast.h); if (ms) toast.h = setTimeout(() => (t.hidden = true), ms);
 }
 
+// Without the map's own transform, fit every position into the square (same axis swap).
+function fitToBox(r) {
+  let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity;
+  for (const id in r.tracks) for (let i = 0; i < r.tracks[id].x.length; i++) {
+    const x = r.tracks[id].x[i], y = r.tracks[id].y[i];
+    if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y;
+  }
+  const span = Math.max(x1 - x0, y1 - y0, 1) * 1.08, cx = (x0 + x1) / 2, cy = (y0 + y1) / 2;
+  return (x, y) => [0.5 + (y - cy) / span, 0.5 - (x - cx) / span];
+}
+
 async function load(raw) {
   const r = normalize(raw);
   S.raw = raw; $("saveBtn").hidden = raw.source !== "vrf";
   S.replay = r; S.view = {}; S.playing = false;
   if (r.map.coord === "game") {
     const m = await findMap(r.map.mapUrl || r.map.name);
-    if (m) S.view = { image: m.image, toUV: m.toUV };
-    else toast("Couldn't load this map's minimap image; positions may be off.");
+    if (m) { S.view = { image: m.image, toUV: m.toUV }; if (m.name) r.map.name = m.name; }
+    if (!m || !m.image) toast("Couldn't load this map's minimap picture, so players move on a plain grid.");
+    if (!m) S.view.toUV = fitToBox(r);
   } else if (r.map.image) {
     // allow uv data to name a real map for its background
     const m = await findMap(r.map.image); if (m) S.view.image = m.image;
@@ -168,7 +180,7 @@ async function openFile(file) {
     }
     raw.fileName = file.name;
     await load(raw);
-    toast(`${file.name}: ${raw.rounds.length} rounds on ${raw.map.name}. Team colours come from spawn sides, so check they look right.`, 8000);
+    toast(`${file.name}: ${raw.rounds.length} rounds on ${S.replay.map.name}. Team colours come from spawn sides, so check they look right.`, 8000);
   } catch (err) {
     toast(`Couldn't play ${file.name}: ${err.message}`, 0);
   }
