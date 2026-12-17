@@ -47,3 +47,11 @@ export async function agentIcons(names) {
   }));
   return out;
 }
+
+// Internal agent codenames (e.g. "Wushu") to display names (e.g. "Jett").
+export async function agentDisplayNames() {
+  agentsP ??= getJSON(`${API}/agents?isPlayableCharacter=true`).catch(() => []);
+  const out = {};
+  for (const a of await agentsP) if (a.developerName) out[a.developerName] = a.displayName;
+  return out;
+}

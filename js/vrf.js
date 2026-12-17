@@ -1,7 +1,6 @@
-// First look at a .vrf in the browser: read the uncompressed header and pull out the
-// game build and map. Full decoding (positions, kills) will come from the parser
-// compiled to WebAssembly.
-const SUPPORTED_MAX = [13, 10]; // newest build the open-source parsers list (Dec 2026)
+// Reading a .vrf in the browser. sniffVrf takes a quick look at the header for the build and
+// map; parseVrf runs the full parser (vrfkit compiled to WebAssembly) in a worker.
+export const SUPPORTED_MAX = [13, 11]; // newest patch the bundled vrfkit (v0.8.2) reads
 
 function findAscii(bytes, needle, from = 0) {
   const n = new TextEncoder().encode(needle);
@@ -48,6 +47,21 @@ export async function sniffVrf(file) {
   const parts = [`${file.name}: ${mb} MB.`];
   parts.push(build ? `Game build ${build}.` : `No build string found in the first 4 MB (starts with ${magic}).`);
   if (map) parts.push(`Map ${map.split("/").pop()}.`);
-  parts.push(support.trim(), "Playing it on the minimap comes with the next update; the sample match keeps playing for now.");
+  parts.push(support.trim());
   return { build, map, size: file.size, magic, message: parts.filter(Boolean).join(" ") };
+}
+
+// Full parse in a Web Worker. onStage gets "meta" | "parsed" updates; resolves to replay v1.
+export function parseVrf(file, onStage = () => {}) {
+  return new Promise(async (resolve, reject) => {
+    const w = new Worker(new URL("./vrf-worker.js", import.meta.url), { type: "module" });
+    w.onerror = e => { w.terminate(); reject(new Error(e.message || "The parser couldn't start in this browser.")); };
+    w.onmessage = ({ data }) => {
+      if (data.stage === "done") { w.terminate(); resolve(data.replay); }
+      else if (data.stage === "error") { w.terminate(); reject(new Error(data.message)); }
+      else onStage(data);
+    };
+    const buffer = await file.arrayBuffer();
+    w.postMessage({ buffer }, [buffer]);
+  });
 }

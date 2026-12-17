@@ -59,7 +59,7 @@ export function makeRenderer(canvas) {
     const rEv = eventsIn(replay, round.start, time);
     const plant = rEv.find(e => e.type === "plant");
     const over = rEv.find(e => e.type === "defuse" || e.type === "detonate");
-    if (plant && !over) {
+    if (plant && !over && plant.x != null) {
       const [x, y] = px(plant.x, plant.y), s = (0.016 + 0.004 * Math.sin(time * 8)) * S;
       ctx.fillStyle = "#ffd23f"; ctx.beginPath();
       ctx.moveTo(x, y - s); ctx.lineTo(x + s, y); ctx.lineTo(x, y + s); ctx.lineTo(x - s, y); ctx.closePath(); ctx.fill();

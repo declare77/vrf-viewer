@@ -26,7 +26,7 @@ nothing installed.
 Several vrfkit forks exist (michel-giehl, tsukasakaneko, thomas-quant, yakisoba0728).
 
 ## Risk: patch coverage
-Current live patch is 13.11 (released 2026-12-01). Parsers list up to 13.10.
+Current live patch is 13.11 (released 2026-12-01). Parsers listed up to 13.10 at first; vrfkit v0.8.2 (yakisoba0728/vrfkit, Dec 18 2026) added 13.11, and the viewer bundles that version.
 A 13.11 replay may fail until its transform is added. Must check the build string
 in a real file (header contains `++Ares-Core+release-13.xx`).
 

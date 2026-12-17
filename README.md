@@ -6,16 +6,28 @@ Plays Valorant replays on the minimap, in the browser. Static site: no server, n
 Any static server, e.g. `npx serve .` then open the printed address.
 
 ## What works now
+- Open a `.vrf` (Documents\VALORANT\Saved\Demos on your PC) or drop it on the map. It is read
+  entirely in your browser by [vrfkit](https://github.com/yakisoba0728/vrfkit) compiled to
+  WebAssembly (patches up to 13.11). Nothing is uploaded.
 - Minimap player: rounds bar, play/pause, scrubber with kill/plant marks, 0.5–8× speed,
-  trails, vision cones, names, roster with HP, kill feed, spike, smokes/walls/mollies.
+  trails, vision cones, roster, kill feed, spike.
+- Save JSON: keeps the minimap data of a parsed replay as a small file you can reopen or share.
 - Sample match (4 rounds on a made-up arena) so the player can be tried without a replay.
-- Opening a .vrf reads its header in the browser and reports the game build, map and
-  whether the parsers support that patch.
-- Opening a replay JSON (schema in js/replay.js) plays it. Real maps load their minimap
-  image and coordinate transform from valorant-api.com.
 
-## Next
-Compile the vrfkit core reader (Rust, Apache-2.0) to WebAssembly, run it in a Web Worker,
-and convert its output to the schema in js/replay.js. See docs/FORMAT-NOTES.md.
+## Limits
+- Replays carry no player names, so players show as their agents.
+- Teams are worked out from spawn sides and kills, attackers from who carries the spike.
+  Round winners are inferred from spike events and eliminations.
+- Health and ability utility are not drawn yet for real replays.
+- Each new Valorant patch needs a vrfkit update before its replays open.
+
+## How it fits together
+- `wasm/`: Rust bridge crate that runs vrfkit and returns the minimap data as JSON.
+  Build: `cd wasm && cargo build --release --target wasm32-unknown-unknown && wasm-bindgen --target web --no-typescript --out-dir ../pkg target/wasm32-unknown-unknown/release/vrf_wasm.wasm`
+- `pkg/`: the built WebAssembly and its JS glue, committed because Pages has no build step.
+- `js/vrf-worker.js` runs it off the main thread; `js/vrf-model.js` builds players, teams,
+  rounds and events; `js/replay.js` documents the replay format the player draws.
+
+vrfkit is Apache-2.0; its licence and notice are in `third_party/vrfkit/`.
 
 Not affiliated with or endorsed by Riot Games.

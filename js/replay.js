@@ -55,7 +55,7 @@ export function stateAt(replay, id, time) {
     x: tr.x[i] + (tr.x[j] - tr.x[i]) * f,
     y: tr.y[i] + (tr.y[j] - tr.y[i]) * f,
     yaw: lerpAngle(tr.yaw[i], tr.yaw[j], f),
-    hp: tr.hp[i],
+    hp: tr.hp.length ? tr.hp[i] : 100,
   };
 }
 

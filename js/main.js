@@ -1,8 +1,8 @@
 import { normalize, roundAt, eventsIn, isDead, stateAt, score } from "./replay.js";
 import { sampleMatch } from "./sample.js";
 import { makeRenderer } from "./render.js";
-import { findMap, agentIcons } from "./assets.js";
-import { sniffVrf } from "./vrf.js";
+import { findMap, agentIcons, agentDisplayNames } from "./assets.js";
+import { sniffVrf, parseVrf } from "./vrf.js";
 
 const $ = id => document.getElementById(id);
 const canvas = $("map"), renderer = makeRenderer(canvas);
@@ -17,6 +17,7 @@ function toast(msg, ms = 6000) {
 
 async function load(raw) {
   const r = normalize(raw);
+  S.raw = raw; $("saveBtn").hidden = raw.source !== "vrf";
   S.replay = r; S.view = {}; S.playing = false;
   if (r.map.coord === "game") {
     const m = await findMap(r.map.mapUrl || r.map.name);
@@ -98,7 +99,7 @@ function updateUI() {
       const li = document.createElement("li"), by = S.replay.byId;
       const t = `<span class="t">${fmt(e.t - r.start)}</span>`;
       if (e.type === "kill") {
-        const k = by[e.killer], v = by[e.victim];
+        const v = by[e.victim], k = by[e.killer] || { team: "", name: "World" };
         li.innerHTML = `${t}<b class="k-${k.team}"></b> → <b class="k-${v.team}"></b> <span class="t w"></span>`;
         li.querySelectorAll("b")[0].textContent = k.name; li.querySelectorAll("b")[1].textContent = v.name;
         li.querySelector(".w").textContent = (e.weapon || "") + (e.headshot ? " · HS" : "");
@@ -155,8 +156,30 @@ async function openFile(file) {
     return;
   }
   const info = await sniffVrf(file);
-  toast(info.message, 0);
+  toast(`${info.message} Reading the replay…`, 0);
+  try {
+    const raw = await parseVrf(file, st => {
+      if (st.stage === "parsed") toast(`Read in ${(st.ms / 1000).toFixed(1)} s. Building the minimap…`, 0);
+    });
+    if (!raw.players.length) throw new Error("No player movement was found in this replay.");
+    const names = await agentDisplayNames();
+    for (const p of raw.players) {
+      const d = names[p.agent]; if (d) { if (p.name === p.agent) p.name = d; p.agent = d; }
+    }
+    raw.fileName = file.name;
+    await load(raw);
+    toast(`${file.name}: ${raw.rounds.length} rounds on ${raw.map.name}. Team colours come from spawn sides, so check they look right.`, 8000);
+  } catch (err) {
+    toast(`Couldn't play ${file.name}: ${err.message}`, 0);
+  }
 }
+$("saveBtn").onclick = () => {
+  const blob = new Blob([JSON.stringify(S.raw)], { type: "application/json" });
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(blob);
+  a.download = (S.raw.fileName || "replay").replace(/\.vrf$/i, "") + ".json";
+  a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+};
 $("fileInput").onchange = e => openFile(e.target.files[0]);
 const stage = $("stage");
 stage.addEventListener("dragover", e => { e.preventDefault(); stage.classList.add("dragging"); });
