@@ -1,5 +1,5 @@
-import { stateAt, trail, isDead, eventsIn, roleColor } from "./replay.js?v=20261218e";
-import { ARENA } from "./sample.js?v=20261218e";
+import { stateAt, trail, isDead, eventsIn, roleColor } from "./replay.js?v=20261218f";
+import { ARENA } from "./sample.js?v=20261218f";
 
 export function makeRenderer(canvas) {
   const ctx = canvas.getContext("2d");

@@ -1,9 +1,9 @@
-import { normalize, eventsIn, isDead, stateAt, score, roleOf, kdAt, roundClock, ultAt, weaponAt, creditsAt, assistsAt, armorAt, roundAt, playerMarks, sideSwaps, buyEnd, isOvertime, matchState, matchWinner, abilitySlots, abilitiesAt } from "./replay.js?v=20261218e";
-import { ULT_COST, GUNS, OT_CREDITS } from "./agents-data.js?v=20261218e";
-import { sampleMatch } from "./sample.js?v=20261218e";
-import { makeRenderer } from "./render.js?v=20261218e";
-import { findMap, agentIcons, agentDisplayNames, weaponInfo, squash } from "./assets.js?v=20261218e";
-import { sniffVrf, parseVrf } from "./vrf.js?v=20261218e";
+import { normalize, eventsIn, isDead, stateAt, score, roleOf, kdAt, roundClock, ultAt, weaponAt, creditsAt, assistsAt, armorAt, roundAt, playerMarks, sideSwaps, buyEnd, isOvertime, matchState, matchWinner, abilitySlots, abilitiesAt } from "./replay.js?v=20261218f";
+import { ULT_COST, GUNS, OT_CREDITS } from "./agents-data.js?v=20261218f";
+import { sampleMatch } from "./sample.js?v=20261218f";
+import { makeRenderer } from "./render.js?v=20261218f";
+import { findMap, agentIcons, agentDisplayNames, weaponInfo, squash } from "./assets.js?v=20261218f";
+import { sniffVrf, parseVrf } from "./vrf.js?v=20261218f";
 
 const $ = id => document.getElementById(id);
 const canvas = $("map"), renderer = makeRenderer(canvas);
@@ -43,17 +43,21 @@ function fitToBox(r) {
 
 async function load(raw) {
   const r = normalize(raw);
-  S.raw = raw; $("saveBtn").hidden = raw.source !== "vrf";
-  S.replay = r; S.view = {}; S.playing = false;
+  // Work out the map first, and only then swap the new match in, so the screen never draws
+  // the new match with the old match's cards and round while the minimap picture loads.
+  S.playing = false;
+  let view = {};
   if (r.map.coord === "game") {
     const m = await findMap(r.map.mapUrl || r.map.name);
-    if (m) { S.view = { image: m.image, toUV: m.toUV }; if (m.name) r.map.name = m.name; }
+    if (m) { view = { image: m.image, toUV: m.toUV }; if (m.name) r.map.name = m.name; }
     if (!m || !m.image) toast("Couldn't load this map's minimap picture, so players move on a plain grid.");
-    if (!m) S.view.toUV = fitToBox(r);
+    if (!m) view.toUV = fitToBox(r);
   } else if (r.map.image) {
     // allow uv data to name a real map for its background
-    const m = await findMap(r.map.image); if (m) S.view.image = m.image;
+    const m = await findMap(r.map.image); if (m) view.image = m.image;
   }
+  S.raw = raw; $("saveBtn").hidden = raw.source !== "vrf";
+  S.replay = r; S.view = view; S.playing = false;
   agentIcons([...new Set(r.players.map(p => p.agent))]).then(icons => { S.view.icons = icons; buildRoster(); });
   weaponInfo().then(w => { S.guns = w; for (const c of document.querySelectorAll(".card")) c.dataset.key = ""; });
   $("matchInfo").textContent = `${r.map.name} · ${r.rounds.length} rounds · ${r.players.length} players` +
@@ -198,6 +202,7 @@ function updateAbilities(c, id, dead) {
   el.dataset.key = key;
   for (const ab of el.children) {
     const a = st[+ab.dataset.i];
+    if (!a) continue;
     const pips = ab.querySelector(".pips"), max = a.type === "always_on" ? 0 : Math.min(a.max, 8);
     if (pips.childElementCount !== max) pips.innerHTML = "<i></i>".repeat(max);
     [...pips.children].forEach((d, j) => d.classList.toggle("on", a.charges != null && j < a.charges));
@@ -376,8 +381,13 @@ function frame(now) {
       if (t >= S.replay.duration) S.playing = false;
       seekTime(t);
     }
-    renderer.draw(S.replay, { ...S.view, round: S.round }, S.time, opts);
-    updateUI();
+    // One bad frame must never stop playback for good: keep going and say what broke, once.
+    try {
+      renderer.draw(S.replay, { ...S.view, round: S.round }, S.time, opts);
+      updateUI();
+    } catch (err) {
+      if (!S.drawErr) { S.drawErr = true; console.error(err); toast(`Something went wrong drawing this moment: ${err.message}`, 10000); }
+    }
   }
   requestAnimationFrame(frame);
 }
