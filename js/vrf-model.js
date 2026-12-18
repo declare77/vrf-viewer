@@ -1,4 +1,4 @@
-import { isSidearm } from "./agents-data.js?v=20261218j";
+import { isSidearm } from "./agents-data.js?v=20261218k";
 // Turns the WASM parser's raw extraction (wasm/src/lib.rs) into replay schema v1.
 // Pure functions only, so it runs in the worker and in Node tests alike.
 
@@ -342,12 +342,14 @@ export function buildReplay(raw, opts = {}) {
   for (const [o, pawn] of raw.plInst || []) { const who = ownerPid(pawn); if (who) plThrower.set(o, who); }
   for (const [t, o] of raw.plClose || []) if (!plEnd.has(o)) plEnd.set(o, t / 1000);
   for (const [t, o, hp] of raw.plLife || []) { const l = plLife.get(o) || []; l.push([t / 1000, hp / 10]); plLife.set(o, l); }
+  const plPts = new Map(); // Viper's wall: the points it was laid along, as the replay records them
+  for (const [t, o, x, y] of raw.plPts || []) { const l = plPts.get(o) || []; l.push([t / 1000, x, y]); plPts.set(o, l); }
   const placed = [];
   for (const [t, o, x, y, yaw] of raw.plOpen || []) {
     const k = plKind[o]; if (!k) continue;
     const [code, folder, cls] = k.split("|");
     placed.push({ t0: t / 1000, t1: plEnd.get(o) ?? null, x, y, yaw: yaw == null || yaw === -999 ? null : yaw,
-      code, folder, cls, by: plThrower.get(o) || null, life: plLife.get(o) || null });
+      code, folder, cls, by: plThrower.get(o) || null, life: plLife.get(o) || null, pts: plPts.get(o) || null });
   }
   placed.sort((a, b) => a.t0 - b.t0);
   // A recon dart stays in view through the scans it sends out from the same spot.

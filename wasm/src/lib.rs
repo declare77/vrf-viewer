@@ -46,6 +46,15 @@ fn ability_name(cp: &str) -> Option<String> {
 
 /// Placed ability objects (smokes, traps, darts, fire patches, walls) and the planted
 /// spike, as "Codename|AbilityFolder|ShortClass", e.g. "Wraith|Ability_4|Zone_Wraith_4_Smoke".
+// "{"x":1,"y":2,"z":3}" or "X=1 Y=2 Z=3" (or bare numbers): the first two numbers.
+fn vec_xy(s: &str) -> Option<(f64, f64)> {
+    let mut nums = s
+        .split(|c: char| !(c.is_ascii_digit() || c == '.' || c == '-' || c == 'e' || c == 'E' || c == '+'))
+        .filter(|t| !t.is_empty() && t.chars().any(|c| c.is_ascii_digit()))
+        .filter_map(|t| t.parse::<f64>().ok());
+    Some((nums.next()?, nums.next()?))
+}
+
 fn placed_kind(cp: &str) -> Option<String> {
     let short = cp.rsplit('/').next()?.rsplit('.').next()?.trim_end_matches("_C");
     if cp.contains("TimedBomb") {
@@ -127,6 +136,7 @@ pub fn extract(bytes: &[u8]) -> Result<String, String> {
     let mut pl_close: Vec<[u32; 2]> = Vec::new(); // [t, object]
     let mut pl_inst: Vec<[u32; 2]> = Vec::new(); // [object, thrower pawn]
     let mut pl_life: Vec<[i64; 3]> = Vec::new(); // [t, object, health x10]
+    let mut pl_pts: Vec<[i64; 4]> = Vec::new(); // [t, object, x, y]: points along Viper's wall
 
     let summary = ReplayReader::new().read(bytes, |event| -> Result<(), String> {
         match event {
@@ -181,9 +191,14 @@ pub fn extract(bytes: &[u8]) -> Result<String, String> {
                     match f.field_name.as_deref() {
                         Some(n)
                             if pl_kind.contains_key(&f.actor_net_guid)
-                                && (n == "Instigator" || n.ends_with(".LifeResult") || n.ends_with(".NewLife")) =>
+                                && (n == "Instigator" || n.ends_with(".LifeResult") || n.ends_with(".NewLife")
+                                    || (n.contains("AddSmokeScreenPoint") && n.ends_with("Translation"))) =>
                         {
-                            if n == "Instigator" {
+                            if n.ends_with("Translation") {
+                                if let Some((x, y)) = f.value_str.as_deref().and_then(vec_xy) {
+                                    pl_pts.push([i64::from(f.time_ms), i64::from(f.actor_net_guid), x.round() as i64, y.round() as i64]);
+                                }
+                            } else if n == "Instigator" {
                                 if let Some(v) = f.value_i64.filter(|v| *v > 0) {
                                     pl_inst.push([f.actor_net_guid, v as u32]);
                                 }
@@ -396,6 +411,7 @@ pub fn extract(bytes: &[u8]) -> Result<String, String> {
         "plClose": pl_close,
         "plInst": pl_inst,
         "plLife": pl_life,
+        "plPts": pl_pts,
         "abilities": abilities,
         "abOwn": ab_own,
         "abRes": ab_res,

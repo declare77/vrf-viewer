@@ -18,7 +18,7 @@
 //   assists?: { [playerId]: { t: [...], n: [...] } }       // running total
 //   abilities?: { [playerId]: { [abilityClass]: { res: { t, n }, cd: [[start, end|null]] } } }
 // }
-import { isSidearm, ULT_COST, ABILITIES, buySeconds, OT_START, drawVotesNeeded } from "./agents-data.js?v=20261218j";
+import { isSidearm, ULT_COST, ABILITIES, buySeconds, OT_START, drawVotesNeeded } from "./agents-data.js?v=20261218k";
 
 export function normalize(raw) {
   if (!raw || raw.version !== 1) throw new Error("Unsupported replay data (expected version 1).");
@@ -336,6 +336,7 @@ export function abilitiesAt(replay, id, time) {
 // ---- Placed abilities on the map -------------------------------------------------------
 // Sizes are in game units (1 m = 100). They are typical sizes, not read from the replay.
 const PLACED_STYLE = [
+  [/SmokeScreen/, { kind: "viperwall", r: 6000 }], // Viper's Toxic Screen: up to 60 m long
   [/SonarPing/, { kind: "pulse", r: 3000 }],
   [/SonarBolt/, { kind: "scan", r: 3000 }],
   [/RevealDart/, { kind: "scan", r: 600 }],
@@ -351,6 +352,47 @@ export function placedStyle(p) {
   const st = { kind: "icon", r: 0, ...(hit ? hit[1] : {}) };
   if (st.kind === "smoke" && SMOKE_R[p.code]) st.r = SMOKE_R[p.code];
   return (p._st = st);
+}
+// Pictures for some abilities, drawn at the ability's real size (radius in game units,
+// 1 m = 100). Sizes are from outside sources, not the replay. Matched by agent and ability
+// name, or by the agent's codename and the object's class when the name isn't known.
+const ART = [
+  { agent: "Omen", name: "Dark Cover", code: "Wraith", re: /Smoke/, img: "omen-dark-cover", r: 410 },
+  { agent: "Jett", name: "Cloudburst", code: "Wushu", re: /Smoke/, img: "jett-cloudburst", r: 335 },
+  { agent: "Clove", name: "Ruse", code: "Smonk", re: /NewSmoke/, img: "clove-ruse", r: 400 },
+  { agent: "Brimstone", name: "Sky Smoke", code: "Sarge", re: /Smoke/, img: "brimstone-sky-smoke", r: 415 },
+  { agent: "Brimstone", name: "Incendiary", code: "Sarge", re: /Molotov|Fire/, img: "brimstone-incendiary", r: 400 },
+  { agent: "Astra", name: "Nebula", code: "Rift", re: /Smoke|Nebula/, img: "astra-nebula", r: 475 },
+  { agent: "Harbor", name: "Cove", code: "Mage", re: /Cove|Sphere|Bubble|WorldSmoke/, img: "harbor-cove", r: 460 },
+  { agent: "Viper", name: "Poison Cloud", code: "Pandemic", re: /SmokeGrenade|PoisonCloud|GasCloud|_4_Smoke/, img: "viper-poison-cloud", r: 450 },
+  { agent: "Phoenix", name: "Hot Hands", code: "Phoenix", re: /Molotov|Fire/, img: "phoenix-hot-hands", r: 400 },
+  { agent: "Gekko", name: "Mosh Pit", code: "AggroBot|Aggrobot", re: /ExplodeyPatch|Mosh/, img: "gekko-mosh-pit", r: 620 },
+  { agent: "KAY/O", name: "FRAG/ment", code: "Grenadier", re: /Frag|Molly|Pulse/, img: "kayo-frag-ment", r: 400 },
+  { agent: "Miks", name: "Waveform", code: null, re: /Waveform/, img: "miks-waveform", r: 472 },
+  { agent: "Reyna", name: "Leer", code: "Vampire", re: /Nearsight/, img: "reyna-leer", r: 150, eye: true },
+  { agent: "Fade", name: "Haunt", code: "BountyHunter", re: /LoSReveal|Haunt/, img: "fade-haunt", r: 150, eye: true, reveal: 3000 },
+  { agent: "Sage", name: "Barrier Orb", code: "Thorne", re: /Wall/, img: "sage-barrier-orb", len: 1040, wall: true },
+];
+const sqz = x => String(x || "").toLowerCase().replace(/[^a-z0-9]/g, "");
+export function placedArt(replay, p) {
+  if (p._art !== undefined) return p._art;
+  const ab = placedAbility(replay, p), name = sqz(p.ability || ab.name), agent = sqz(ab.agent);
+  let a = name && agent ? ART.find(e => sqz(e.agent) === agent && sqz(e.name) === name) : null;
+  a ??= ART.find(e => e.code && new RegExp(`^(${e.code})$`).test(p.code) && e.re.test(p.cls) && (!agent || sqz(e.agent) === agent));
+  a ??= ART.find(e => !e.code && e.re.test(p.cls));
+  return (p._art = a ? { ...a, src: `img/abil/${a.img}.png?v=20261218k` } : null);
+}
+// Sage's wall comes as one object per segment: the segments laid together, in order along the wall.
+export function wallGroup(replay, p) {
+  if (p._grp) return p._grp;
+  const g = (replay.placed || []).filter(q => q.code === p.code && q.cls === p.cls && q.by === p.by && Math.abs(q.t0 - p.t0) < 1);
+  if (g.length >= 2) {
+    const a = g[0], b = g.reduce((m, q) => Math.hypot(q.x - a.x, q.y - a.y) > Math.hypot(m.x - a.x, m.y - a.y) ? q : m, a);
+    const dir = Math.atan2(b.y - a.y, b.x - a.x);
+    const along = q => (q.x - a.x) * Math.cos(dir) + (q.y - a.y) * Math.sin(dir);
+    [...g].sort((u, v) => along(u) - along(v)).forEach((q, i) => (q._grp = { n: g.length, dir, i: Math.min(3, i) }));
+  } else p._grp = { n: 1, dir: null };
+  return p._grp;
 }
 // What's on the ground at `time` in this round: started this round, not yet gone.
 export function placedAt(replay, round, time) {

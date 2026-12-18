@@ -1,4 +1,4 @@
-import { ABILITIES } from "./agents-data.js?v=20261218j";
+import { ABILITIES } from "./agents-data.js?v=20261218k";
 // Deterministic sample match on a made-up arena, in minimap (uv) space.
 // Lets the player be built and tested before the .vrf parser runs in the browser.
 
@@ -47,7 +47,7 @@ export function sampleMatch() {
   const HZ = 20, SPEED = 0.065, BUY = 6;
   const players = ROSTER.map(([id, name, agent, team]) => ({ id, name, agent, team }));
   const tracks = Object.fromEntries(players.map(p => [p.id, { t: [], x: [], y: [], yaw: [], hp: [] }]));
-  const events = [], utility = [], rounds = [];
+  const events = [], utility = [], rounds = [], placed = [];
   let clock = 0;
 
   SCRIPT.forEach((sc, ri) => {
@@ -70,10 +70,26 @@ export function sampleMatch() {
         path, seg: 1, wait: isAtk ? R() * 3 : 0, isAtk };
     });
 
-    // Attacker smokes on the site entrances.
-    utility.push({ t0: start + BUY + 12, t1: start + BUY + 30, kind: "smoke", team: atk, x: site[0] + 0.06, y: site[1] - 0.04, r: 0.045 });
-    utility.push({ t0: start + BUY + 13, t1: start + BUY + 31, kind: "smoke", team: atk, x: sc.site === "A" ? 0.33 : 0.67, y: 0.36, r: 0.045 });
-    utility.push({ t0: start + BUY + 3, t1: start + BUY + 50, kind: "wall", team: def, x: site[0] - 0.08, y: site[1] + 0.12, x2: site[0] + 0.08, y2: site[1] + 0.12 });
+    // Utility, placed as the real game places it (sizes come from the game's own, scaled to the arena).
+    const pl = (by, code, cls, ability, t0, t1, x, y, extra = {}) =>
+      placed.push({ t0: start + t0, t1: start + t1, x, y, yaw: null, code, folder: "", cls, by, life: null, ability, ...extra });
+    const side = sc.site === "A" ? -1 : 1;
+    if (atk === "A") { // Omen and Jett smoke the site entrances
+      pl("p2", "Wraith", "Zone_Wraith_4_Smoke", "Dark Cover", BUY + 12, BUY + 27, site[0] + 0.06, site[1] - 0.04);
+      pl("p1", "Wushu", "GameObject_Wushu_4_SmokeZone", "Cloudburst", BUY + 13, BUY + 17.5, sc.site === "A" ? 0.33 : 0.67, 0.36);
+      // Viper walls off the site from the defence; Sage blocks the main entrance.
+      const wy = site[1] + 0.13, x0 = site[0] - side * 0.02, pts = [];
+      for (let i = 0; i <= 30; i++) pts.push([start + BUY + 3 + i * 0.03, x0 - side * i * (200 / 8000), wy - i * 0.0012]);
+      pl("p7", "Pandemic", "GameObject_Pandemic_E_SmokeScreenManager", "Toxic Screen", BUY + 3, BUY + 48, x0, wy, { yaw: side > 0 ? 180 : 0, pts });
+      for (let i = 0; i < 4; i++) pl("p10", "Thorne", "GameObject_Thorne_E_Wall_Segment_Fortifying", "Barrier Orb", BUY + 5, BUY + 45,
+        site[0] + side * 0.11 + (i - 1.5) * (260 / 8000) * 0, site[1] + 0.02 + (i - 1.5) * (260 / 8000));
+      pl("p6", "Vampire", "GameObject_Vampire_4_NearsightAOE_Source", "Leer", BUY + 15, BUY + 17, site[0] + 0.02, site[1] + 0.16);
+    } else { // Viper and Reyna attack after the swap
+      pl("p7", "Pandemic", "GameObject_Pandemic_4_SmokeGrenade", "Poison Cloud", BUY + 12, BUY + 40, site[0] + 0.06, site[1] - 0.04);
+      pl("p2", "Wraith", "Zone_Wraith_4_Smoke", "Dark Cover", BUY + 4, BUY + 19, sc.site === "A" ? 0.33 : 0.67, 0.30);
+      pl("p6", "Vampire", "GameObject_Vampire_4_NearsightAOE_Source", "Leer", BUY + 14, BUY + 16, site[0] + 0.03, site[1] + 0.2);
+      utility.push({ t0: start + BUY + 3, t1: start + BUY + 50, kind: "wall", team: def, x: site[0] - 0.08, y: site[1] + 0.12, x2: site[0] + 0.08, y2: site[1] + 0.12 });
+    }
 
     let planted = null, end = null, winner = null, killI = 0;
     const alive = t => Object.values(st).filter(s => s.alive && s.p.team === t);
@@ -212,6 +228,6 @@ export function sampleMatch() {
     version: 1, source: "sample", loadout, ult, credits, armor, abilities,
     map: { name: "Demo arena", coord: "uv" },
     teams: { A: { name: "Left team" }, B: { name: "Right team" } },
-    players, rounds, tracks, events, utility,
+    players, rounds, tracks, events, utility, placed: placed.sort((a, b) => a.t0 - b.t0),
   };
 }

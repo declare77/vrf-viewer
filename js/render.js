@@ -1,5 +1,5 @@
-import { stateAt, trail, isDead, eventsIn, roleColor, placedAt, placedStyle, placedHealth, placedAbility } from "./replay.js?v=20261218j";
-import { ARENA } from "./sample.js?v=20261218j";
+import { stateAt, trail, isDead, eventsIn, roleColor, placedAt, placedStyle, placedHealth, placedAbility, placedArt, wallGroup } from "./replay.js?v=20261218k";
+import { ARENA } from "./sample.js?v=20261218k";
 
 export function makeRenderer(canvas) {
   const ctx = canvas.getContext("2d");
@@ -80,11 +80,78 @@ export function makeRenderer(canvas) {
 
     // Placed abilities: smokes, fire, traps, darts and the rest, with their icon, their
     // area and their real lifetime; a health bar when the replay reports damage to them.
-    const unit = (x, y, r) => { const [a, b] = px(x, y), [c, d] = px(x + r, y); return Math.hypot(c - a, d - b); };
+    // The sample arena is in map fractions; game sizes are scaled to it (about 80 m across).
+    const G = replay.source === "sample" ? 1 / 8000 : 1;
+    const unit = (x, y, r) => { const [a, b] = px(x, y), [c, d] = px(x + r * G, y); return Math.hypot(c - a, d - b); };
     const onMap = placedAt(replay, round, time);
     for (const pass of [0, 1]) for (const p of onMap) {
-      const st = placedStyle(p), ab = placedAbility(replay, p);
+      const st = placedStyle(p), ab = placedAbility(replay, p), art = placedArt(replay, p);
       const [x, y] = px(p.x, p.y), col = ab.team ? COL[ab.team] : "#ffffff", age = time - p.t0;
+      const artImg = art && icon(art.src);
+      if (pass === 0 && st.kind === "viperwall") {
+        // Viper's Toxic Screen: a straight green line. Drawn through the points the replay
+        // records it was laid along; without them, 60 m from where it was cast, the way she faced.
+        let line = (p.pts || []).filter(q => q[0] <= time + 0.05).map(q => px(q[1], q[2]));
+        if (line.length < 2 && p.yaw != null) {
+          const a = p.yaw * Math.PI / 180, L = Math.min(1, age / 1.2) * st.r * G;
+          line = [[x, y], px(p.x + Math.cos(a) * L, p.y + Math.sin(a) * L)];
+        }
+        if (line.length >= 2) {
+          ctx.lineCap = "round"; ctx.lineJoin = "round";
+          for (const [w, c] of [[Math.max(unit(p.x, p.y, 120), 0.009 * S), "#36d16a55"], [Math.max(unit(p.x, p.y, 45), 0.0045 * S), "#4fe885ee"]]) {
+            ctx.strokeStyle = c; ctx.lineWidth = w; ctx.beginPath(); ctx.moveTo(...line[0]);
+            for (const q of line.slice(1)) ctx.lineTo(...q);
+            ctx.stroke();
+          }
+        }
+        continue;
+      }
+      if (pass === 0 && art) { // the ability's own picture, at its real size
+        if (art.wall) {
+          const grp = wallGroup(replay, p);
+          const dir = grp.n > 1 ? grp.dir : p.yaw != null ? (p.yaw + 90) * Math.PI / 180 : 0;
+          const L = (grp.n > 1 ? art.len / 4 : art.len) * G, ex = Math.cos(dir) * L / 2, ey = Math.sin(dir) * L / 2;
+          const [x1, y1] = px(p.x - ex, p.y - ey), [x2, y2] = px(p.x + ex, p.y + ey);
+          const len = Math.hypot(x2 - x1, y2 - y1), ang = Math.atan2(y2 - y1, x2 - x1);
+          if (artImg) {
+            const th = Math.max(len * artImg.naturalHeight / artImg.naturalWidth * (grp.n > 1 ? 4 : 1), 0.006 * S);
+            ctx.save(); ctx.translate((x1 + x2) / 2, (y1 + y2) / 2); ctx.rotate(ang);
+            ctx.drawImage(artImg, grp.n > 1 ? (grp.i ?? 0) * artImg.naturalWidth / 4 : 0, 0, grp.n > 1 ? artImg.naturalWidth / 4 : artImg.naturalWidth, artImg.naturalHeight, -len / 2, -th / 2, len, th);
+            ctx.restore();
+          } else {
+            ctx.strokeStyle = "#7fe0d0dd"; ctx.lineWidth = 0.008 * S; ctx.lineCap = "round";
+            ctx.beginPath(); ctx.moveTo(x1, y1); ctx.lineTo(x2, y2); ctx.stroke();
+          }
+          continue;
+        }
+        if (art.reveal) {
+          ctx.strokeStyle = col + "99"; ctx.lineWidth = 0.0025 * S; ctx.setLineDash([0.008 * S, 0.006 * S]);
+          ctx.beginPath(); ctx.arc(x, y, unit(p.x, p.y, art.reveal), 0, 7); ctx.stroke(); ctx.setLineDash([]);
+        }
+        const r = Math.max(unit(p.x, p.y, art.r), art.eye ? 0.013 * S : 0.006 * S);
+        if (artImg) {
+          ctx.globalAlpha = art.eye ? 1 : 0.88; ctx.drawImage(artImg, x - r, y - r, r * 2, r * 2); ctx.globalAlpha = 1;
+          if (!art.eye) { ctx.strokeStyle = col; ctx.lineWidth = 0.0025 * S; ctx.beginPath(); ctx.arc(x, y, r, 0, 7); ctx.stroke(); }
+        } else {
+          ctx.fillStyle = "#c9d2dcb8"; ctx.beginPath(); ctx.arc(x, y, r, 0, 7); ctx.fill();
+        }
+        continue;
+      }
+      if (pass === 1 && art && !art.wall && !(placedHealth(p, time)?.max > 0)) continue; // the picture is the marker
+      if (pass === 1 && st.kind === "viperwall") {
+        // A small marker where she cast it, in the team colour.
+        const d = 0.006 * S; ctx.fillStyle = "#4fe885"; ctx.strokeStyle = col; ctx.lineWidth = 0.0025 * S;
+        ctx.beginPath(); ctx.arc(x, y, d, 0, 7); ctx.fill(); ctx.stroke(); continue;
+      }
+      if (pass === 1 && art?.wall) { // health bar only, under the wall's middle
+        const hl = placedHealth(p, time);
+        if (hl && hl.max > 0) {
+          const d = 0.013 * S, w = d * 2.2, f = Math.max(0, Math.min(1, hl.hp / hl.max));
+          ctx.fillStyle = "#000a"; ctx.fillRect(x - w / 2, y + d * 0.8, w, d * 0.35);
+          ctx.fillStyle = f > 0.5 ? "#7ee081" : f > 0.25 ? "#ffd23f" : "#ff5a5f"; ctx.fillRect(x - w / 2, y + d * 0.8, w * f, d * 0.35);
+        }
+        continue;
+      }
       if (pass === 0) { // areas first, so every icon sits on top
         const r = unit(p.x, p.y, st.r);
         if (st.kind === "smoke") {
@@ -105,7 +172,7 @@ export function makeRenderer(canvas) {
           ctx.fillStyle = `rgba(255,220,120,${0.45 * (1 - k)})`; ctx.beginPath(); ctx.arc(x, y, r, 0, 7); ctx.fill();
         } else if (st.kind === "wall" && p.yaw != null) {
           // Facing is recorded at spawn; the wall runs across it.
-          const a = (p.yaw + 90) * Math.PI / 180, h = st.r;
+          const a = (p.yaw + 90) * Math.PI / 180, h = st.r * G;
           const [x1, y1] = px(p.x + Math.cos(a) * h, p.y + Math.sin(a) * h), [x2, y2] = px(p.x - Math.cos(a) * h, p.y - Math.sin(a) * h);
           ctx.strokeStyle = col + "dd"; ctx.lineWidth = 0.008 * S; ctx.lineCap = "round";
           ctx.beginPath(); ctx.moveTo(x1, y1); ctx.lineTo(x2, y2); ctx.stroke();
