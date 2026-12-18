@@ -6,7 +6,7 @@ Plays Valorant replays on the minimap, in the browser. Static site: no server, n
 Any static server, e.g. `npx serve .` then open the printed address.
 
 ## What works now
-- Open a `.vrf` (Documents\VALORANT\Saved\Demos on your PC) or drop it on the map. It is read
+- Open a `.vrf` (`%LOCALAPPDATA%\VALORANT\Saved\Demos` on your PC) or drop it on the map. It is read
   entirely in your browser by [vrfkit](https://github.com/yakisoba0728/vrfkit) compiled to
   WebAssembly (patches up to 13.11). Nothing is uploaded.
 - Broadcast-style layout: the map in the center with one team's player cards on each side.
@@ -70,7 +70,11 @@ Any static server, e.g. `npx serve .` then open the printed address.
   names who holds each gun and armour item and records when it's sold or gone.
 - Placed utility has been checked on a Haven match with Chamber, Clove, Jett, Omen, Phoenix,
   Reyna and Sova. Viper's wall and orb and Sage's wall haven't been seen in a replay yet, and a
-  wall's direction is taken from how it faced when it spawned. Drones aren't drawn.
+  wall's direction is taken from how it faced when it spawned.
+- Drones and other pawns (Sova's Owl Drone, Fade's Prowler, Gekko's Wingman and Thrash, Skye's
+  Trailblazer, Raze's Boom Bot, Killjoy's Alarmbot and Turret, Cypher's Spycam) follow the path the
+  replay records for them, with a short trail and a pointer for which way they face. JSON files
+  saved before this change have no paths, so pawns stay hidden in them.
 - Not read from real replays yet: the draw vote itself (the votes
   needed come from the rules; no overtime replay has been checked yet).
 - Each new Valorant patch needs a vrfkit update before its replays open.

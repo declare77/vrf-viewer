@@ -61,7 +61,8 @@ export const ABILITIES = {
   // The replay shows Curveball carrying the 2-kill recharge, not Hot Hands.
   Phoenix: [A("Blaze", 1, "none", { cls: "Phoenix_Q_FireballWall" }), A("Curveball", 2, "kill_reset", { kills: 2, cls: "Phoenix_E_FlareCurve" }),
     A("Hot Hands", 1, "none", { cls: "Phoenix_4_Molotov" })],
-  Raze: [A("Boom Bot"), A("Blast Pack", 2), A("Paint Shells", 1, "kill_reset", { kills: 2 })],
+  Raze: [A("Boom Bot", 1, "none", { cls: "Clay_E_Boomba" }), A("Blast Pack", 2, "none", { cls: "Clay_Q_Satchel" }),
+    A("Paint Shells", 1, "kill_reset", { kills: 2, cls: "Clay_4_ClusterGrenade" })],
   Reyna: [A("Leer", 2, "none", { cls: "Vampire_4_NearsightAoE" }), A("Devour", 2, "kill_reset", { orb: true, cls: "Vampire_Q_Heal" }),
     A("Dismiss", 2, "kill_reset", { orb: true, pool: "Devour", cls: "Vampire_E_Escape" })],
   Yoru: [A("Fakeout"), A("Blindside"), A("Gatecrash", 1, "timer", { cd: 40, kills: 2 })],
@@ -76,8 +77,8 @@ export const ABILITIES = {
   Skye: [A("Regrowth"), A("Trailblazer"), A("Guiding Light", 2, "timer", { cd: 50 })],
   "KAY/O": [A("FRAG/ment"), A("FLASH/drive", 2), A("ZERO/POINT", 1, "timer", { cd: 50 })],
   Fade: [A("Prowler", 2), A("Seize"), A("Haunt", 1, "timer", { cd: 50 })],
-  Gekko: [A("Mosh Pit"), A("Wingman", 1, "conditional_timer", { cd: 15, cdShort: 15, note: "the cooldown starts once Gekko picks the globule back up" }),
-    A("Dizzy", 1, "conditional_timer", { cd: 15, cdShort: 15, note: "the cooldown starts once Gekko picks the globule back up" })],
+  Gekko: [A("Mosh Pit", 1, "none", { cls: "Aggrobot_C_ExplodeyPatch" }), A("Wingman", 1, "conditional_timer", { cd: 15, cdShort: 15, cls: "Aggrobot_SeekerNade", note: "the cooldown starts once Gekko picks the globule back up" }),
+    A("Dizzy", 1, "conditional_timer", { cd: 15, cdShort: 15, cls: "Aggrobot_DiscTurret", note: "the cooldown starts once Gekko picks the globule back up" })],
   Tejo: [A("Stealth Drone"), A("Special Delivery"), A("Guided Salvo", 2)],
   // Controllers
   Brimstone: [A("Stim Beacon"), A("Incendiary"), A("Sky Smoke", 3)],

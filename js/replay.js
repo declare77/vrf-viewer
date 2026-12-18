@@ -18,7 +18,7 @@
 //   assists?: { [playerId]: { t: [...], n: [...] } }       // running total
 //   abilities?: { [playerId]: { [abilityClass]: { res: { t, n }, cd: [[start, end|null]] } } }
 // }
-import { isSidearm, ULT_COST, ABILITIES, buySeconds, OT_START, drawVotesNeeded } from "./agents-data.js?v=20261218n";
+import { isSidearm, ULT_COST, ABILITIES, buySeconds, OT_START, drawVotesNeeded } from "./agents-data.js?v=20261218o";
 
 export function normalize(raw) {
   if (!raw || raw.version !== 1) throw new Error("Unsupported replay data (expected version 1).");
@@ -402,11 +402,12 @@ const ART = [
 const sqz = x => String(x || "").toLowerCase().replace(/[^a-z0-9]/g, "");
 export function placedArt(replay, p) {
   if (p._art !== undefined) return p._art;
+  if (/Reclaim_Orb/.test(p.cls)) return (p._art = null); // Gekko's globule on the ground: a small icon, not the area
   const ab = placedAbility(replay, p), name = sqz(p.ability || ab.name), agent = sqz(ab.agent);
   let a = name && agent ? ART.find(e => sqz(e.agent) === agent && sqz(e.name) === name) : null;
   a ??= ART.find(e => e.code && new RegExp(`^(${e.code})$`).test(p.code) && e.re.test(p.cls) && (!agent || sqz(e.agent) === agent));
   a ??= ART.find(e => !e.code && e.re.test(p.cls));
-  return (p._art = a ? { ...a, src: `img/abil/${a.img}.png?v=20261218n` } : null);
+  return (p._art = a ? { ...a, src: `img/abil/${a.img}.png?v=20261218o` } : null);
 }
 // Sage's wall comes as one object per segment: the segments laid together, in order along the wall.
 export function wallGroup(replay, p) {
@@ -425,11 +426,25 @@ export function placedAt(replay, round, time) {
   const out = [];
   for (const p of replay.placed || []) {
     if (p.t0 > time) break;
-    if (p.t0 < round.start - 0.5 || p.code === "Bomb" || /^Pawn_/.test(p.cls)) continue;
+    if (p.t0 < round.start - 0.5 || p.code === "Bomb") continue;
+    // A pawn with no recorded path (an older saved JSON) would sit frozen where it spawned.
+    if (/^Pawn_/.test(p.cls) && !p.path) continue;
     const end = p.t1 ?? round.end;
     if (time <= Math.min(end, round.end)) out.push(p);
   }
   return out;
+}
+// Where a placed object is at `time`: its spawn spot, or for a moving pawn (drone, Wingman,
+// Prowler), its recorded path, smoothed between samples.
+export function placedPos(p, time) {
+  const P = p.path;
+  if (!P || !P.length) return { x: p.x, y: p.y, yaw: p.yaw, moving: false };
+  if (time <= P[0][0]) return { x: P[0][1], y: P[0][2], yaw: P[0][3], moving: true };
+  let lo = 0, hi = P.length - 1;
+  if (time >= P[hi][0]) return { x: P[hi][1], y: P[hi][2], yaw: P[hi][3], moving: true };
+  while (hi - lo > 1) { const m = (lo + hi) >> 1; if (P[m][0] <= time) lo = m; else hi = m; }
+  const a = P[lo], b = P[hi], k = b[0] > a[0] ? (time - a[0]) / (b[0] - a[0]) : 0;
+  return { x: a[1] + (b[1] - a[1]) * k, y: a[2] + (b[2] - a[2]) * k, yaw: a[3], moving: true };
 }
 // Health now, and the most it was seen at, when the replay reports damage to it.
 export function placedHealth(p, time) {
@@ -441,11 +456,21 @@ export function placedHealth(p, time) {
 // Which of the thrower's abilities made it: the ability whose class sits in the same folder.
 export function placedAbility(replay, p) {
   if (p._ab !== undefined) return p._ab;
-  const letter = (p.folder.match(/^Ability_(\w)/) || [])[1];
+  // Objects outside an Ability_ folder (Gekko's globules) carry the key in their class instead.
+  const letter = (p.folder.match(/^Ability_(\w)/) || [])[1] || (p.cls.match(/_([CQEX4])_/) || [])[1];
   const owner = p.by && replay.byId[p.by];
   let name = null;
-  if (owner && letter && letter !== "X") {
-    const slot = abilitySlots(replay, p.by).find(s => s.cls && s.cls.includes(`_${p.code}_${letter}_`));
+  if (owner && letter !== "X") {
+    const slots = abilitySlots(replay, p.by).filter(s => s.cls), lc = s => s.toLowerCase(), code = lc(p.code);
+    // Same key in the same agent folder; the game writes it both ways round
+    // (Ability_Deadeye_4_Trap, Ability_Q_Aggrobot_SeekerNade), and Gekko's code in two casings.
+    const keyed = !letter ? [] : slots.filter(s => lc(s.cls).includes(`_${code}_${lc(letter)}_`) || lc(s.cls).includes(`_${lc(letter)}_${code}_`));
+    // Where that leaves a choice (or none), the ability whose class shares a word with the object's
+    // (SeekerNade, Turret, ExplodeyPatch); C and 4 are the same key in different folders.
+    const words = c => lc(c).split("_").filter(w => w.length > 3 && w !== code && !/^(ability|gameobject|pawn|patch|zone|reclaim|production)$/.test(w));
+    const own = words(p.cls);
+    const shares = s => words(s.cls).some(w => own.some(o => o.includes(w) || w.includes(o)));
+    const slot = keyed.length === 1 ? keyed[0] : keyed.find(shares) || slots.find(shares) || keyed[0];
     name = slot?.name || null;
   }
   return (p._ab = { agent: owner?.agent || null, ult: letter === "X", name, team: owner?.team || null });

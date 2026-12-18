@@ -54,11 +54,12 @@ export async function agentIcons(names) {
   return out;
 }
 
-// Internal agent codenames (e.g. "Wushu") to display names (e.g. "Jett").
+// Internal agent codenames (e.g. "Wushu") to display names (e.g. "Jett"), keyed in lower case:
+// replays spell some differently from valorant-api (Gekko is "AggroBot" in one, "Aggrobot" in the other).
 export async function agentDisplayNames() {
   agentsP ??= getJSON(`${API}/agents?isPlayableCharacter=true`).catch(() => []);
   const out = {};
-  for (const a of await agentsP) if (a.developerName) out[a.developerName] = a.displayName;
+  for (const a of await agentsP) if (a.developerName) out[a.developerName.toLowerCase()] = a.displayName;
   return out;
 }
 

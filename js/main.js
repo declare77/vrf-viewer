@@ -1,9 +1,9 @@
-import { normalize, eventsIn, isDead, stateAt, score, roleOf, kdAt, roundClock, ultAt, weaponAt, creditsAt, assistsAt, armorAt, roundAt, playerMarks, sideSwaps, buyEnd, isOvertime, matchState, matchWinner, abilitySlots, abilitiesAt } from "./replay.js?v=20261218n";
-import { ULT_COST, GUNS, OT_CREDITS } from "./agents-data.js?v=20261218n";
-import { sampleMatch } from "./sample.js?v=20261218n";
-import { makeRenderer } from "./render.js?v=20261218n";
-import { findMap, agentIcons, agentDisplayNames, weaponInfo, squash, spikeIcon } from "./assets.js?v=20261218n";
-import { sniffVrf, parseVrf } from "./vrf.js?v=20261218n";
+import { normalize, eventsIn, isDead, stateAt, score, roleOf, kdAt, roundClock, ultAt, weaponAt, creditsAt, assistsAt, armorAt, roundAt, playerMarks, sideSwaps, buyEnd, isOvertime, matchState, matchWinner, abilitySlots, abilitiesAt } from "./replay.js?v=20261218o";
+import { ULT_COST, GUNS, OT_CREDITS } from "./agents-data.js?v=20261218o";
+import { sampleMatch } from "./sample.js?v=20261218o";
+import { makeRenderer } from "./render.js?v=20261218o";
+import { findMap, agentIcons, agentDisplayNames, weaponInfo, squash, spikeIcon } from "./assets.js?v=20261218o";
+import { sniffVrf, parseVrf } from "./vrf.js?v=20261218o";
 
 const $ = id => document.getElementById(id);
 const canvas = $("map"), renderer = makeRenderer(canvas);
@@ -146,7 +146,7 @@ function ultOrb(cost, icon) {
   const dashes = Array.from({ length: cost }, (_, i) =>
     `<circle class="d" data-i="${i}" r="${r}" cx="50" cy="50" transform="rotate(-90 50 50)" stroke-dasharray="${seg.toFixed(2)} ${(C - seg).toFixed(2)}" stroke-dashoffset="${(-i * C / cost - gap / 2).toFixed(2)}"/>`).join("");
   return `<svg viewBox="0 0 100 100">${dashes}<circle class="core" r="33" cx="50" cy="50"/>` +
-    (icon ? `<image href="${icon}" x="28" y="28" width="44" height="44"/>` : `<text x="50" y="57" text-anchor="middle">X</text>`) +
+    (icon ? `<image crossorigin="anonymous" href="${icon}" x="28" y="28" width="44" height="44"/>` : `<text x="50" y="57" text-anchor="middle">X</text>`) +
     `</svg><span class="un"></span>`;
 }
 
@@ -158,7 +158,7 @@ function buildRoster() {
     for (const p of S.replay.players.filter(p => p.team === team)) {
       const c = document.createElement("div"); c.className = "card"; c.dataset.id = p.id;
       const ic = S.view.icons?.[p.agent];
-      c.innerHTML = `<div class="por">${ic ? `<img src="${ic.src}" alt="">` : `<span class="ini"></span>`}</div>
+      c.innerHTML = `<div class="por">${ic ? `<img crossorigin="anonymous" src="${ic.src}" alt="">` : `<span class="ini"></span>`}</div>
         <div class="info"><div class="row1"><span class="nm"></span><span class="kd"></span></div>
         <div class="hpline"><div class="bar"><i></i></div><span class="hp"></span><span class="arm" hidden>${ARMOR_ICON}<b></b></span></div>
         <div class="row3"><span class="gun"><img alt="" hidden><span class="gn"></span><span class="st"></span></span><span class="cr" hidden title="Credits">${CREDIT_ICON}<b></b></span></div>
@@ -187,7 +187,7 @@ function buildAbilities(el, p, ic) {
   el.hidden = !slots.length;
   for (const { s, i, art } of slots) {
     const ab = document.createElement("span"); ab.className = "ab"; ab.dataset.i = i;
-    ab.innerHTML = `<span class="ic">${art ? `<img src="${art.src}" alt="">` : `<span class="lt"></span>`}<b class="cdn"></b></span><span class="pips"></span>`;
+    ab.innerHTML = `<span class="ic">${art ? `<img crossorigin="anonymous" src="${art.src}" alt="">` : `<span class="lt"></span>`}<b class="cdn"></b></span><span class="pips"></span>`;
     if (!art) ab.querySelector(".lt").textContent = s.name.slice(0, 2);
     el.appendChild(ab);
   }
@@ -358,7 +358,7 @@ function updateUI() {
         if (p) s.style.color = `var(--${roleOf(r, p.team)})`;
         const ic = p && S.view.icons?.[p.agent];
         if (!ic) return [s];
-        const im = document.createElement("img"); im.src = ic.src; im.alt = "";
+        const im = document.createElement("img"); im.crossOrigin = "anonymous"; im.src = ic.src; im.alt = "";
         return [im, s];
       };
       const t = document.createElement("span"); t.className = "t"; t.textContent = fmt(e.t - r.start);
@@ -458,7 +458,7 @@ async function openFile(file) {
     if (!raw.players.length) throw new Error("No player movement was found in this replay.");
     const names = await agentDisplayNames();
     for (const p of raw.players) {
-      const d = names[p.agent]; if (d) { if (p.name.startsWith(p.agent)) p.name = d + p.name.slice(p.agent.length); p.agent = d; }
+      const d = names[p.agent.toLowerCase()]; if (d) { if (p.name.startsWith(p.agent)) p.name = d + p.name.slice(p.agent.length); p.agent = d; }
     }
     raw.fileName = file.name;
     await load(raw);

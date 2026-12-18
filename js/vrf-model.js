@@ -1,4 +1,4 @@
-import { isSidearm } from "./agents-data.js?v=20261218n";
+import { isSidearm } from "./agents-data.js?v=20261218o";
 // Turns the WASM parser's raw extraction (wasm/src/lib.rs) into replay schema v1.
 // Pure functions only, so it runs in the worker and in Node tests alike.
 
@@ -344,14 +344,28 @@ export function buildReplay(raw, opts = {}) {
   for (const [t, o, hp] of raw.plLife || []) { const l = plLife.get(o) || []; l.push([t / 1000, hp / 10]); plLife.set(o, l); }
   const plPts = new Map(); // Viper's wall: the points it was laid along, as the replay records them
   for (const [t, o, x, y] of raw.plPts || []) { const l = plPts.get(o) || []; l.push([t / 1000, x, y]); plPts.set(o, l); }
+  // Drones and other pawns (Sova's Owl Drone, Fade's Prowler, Gekko's Wingman, Skye's Trailblazer)
+  // move like players do: keep each one's path so the map can show it travelling.
+  const pawnPath = new Map();
+  for (const [o, k] of Object.entries(plKind)) if (/\|Pawn_/.test(k)) pawnPath.set(+o, []);
+  if (pawnPath.size) for (let i = 0; i + 4 < mv.length; i += 5) {
+    const l = pawnPath.get(mv[i]);
+    if (l && mv[i + 2] >= HIDDEN && mv[i + 3] >= HIDDEN) l.push([mv[i + 1] / 1000, mv[i + 2], mv[i + 3], mv[i + 4]]);
+  }
   const placed = [];
   for (const [t, o, x, y, yaw] of raw.plOpen || []) {
     const k = plKind[o]; if (!k) continue;
     const [code, folder, cls] = k.split("|");
     placed.push({ t0: t / 1000, t1: plEnd.get(o) ?? null, x, y, yaw: yaw == null || yaw === -999 ? null : yaw,
-      code, folder, cls, by: plThrower.get(o) || null, life: plLife.get(o) || null, pts: plPts.get(o) || null });
+      code, folder, cls, by: plThrower.get(o) || null, life: plLife.get(o) || null, pts: plPts.get(o) || null,
+      ...(pawnPath.get(o)?.length ? { path: pawnPath.get(o).sort((a, b) => a[0] - b[0]) } : {}) });
   }
   placed.sort((a, b) => a.t0 - b.t0);
+  // Sova's drone dart is fired by the drone, not by Sova: credit it to the drone that was out.
+  for (const d of placed) if (!d.by && /Drone_RevealDart/.test(d.cls)) {
+    const o = placed.find(q => q.by && q.path && q.code === d.code && q.t0 <= d.t0 && (q.t1 ?? Infinity) >= d.t0 - 1);
+    if (o) d.by = o.by;
+  }
   // A recon dart stays in view through the scans it sends out from the same spot.
   for (const b of placed) if (/SonarBolt/.test(b.cls) && b.t1 != null) for (const q of placed)
     if (/SonarPing/.test(q.cls) && q.t0 >= b.t0 && q.t0 - b.t0 < 6 && Math.hypot(q.x - b.x, q.y - b.y) < 300 && q.t1 > b.t1) b.t1 = q.t1;

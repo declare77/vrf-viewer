@@ -1,5 +1,5 @@
-import { stateAt, trail, isDead, eventsIn, roleColor, placedAt, placedStyle, placedHealth, placedAbility, placedArt, wallGroup, wallRuns, WALL_GAP } from "./replay.js?v=20261218n";
-import { ARENA } from "./sample.js?v=20261218n";
+import { stateAt, trail, isDead, eventsIn, roleColor, placedAt, placedStyle, placedHealth, placedAbility, placedArt, placedPos, wallGroup, wallRuns, WALL_GAP } from "./replay.js?v=20261218o";
+import { ARENA } from "./sample.js?v=20261218o";
 
 export function makeRenderer(canvas) {
   const ctx = canvas.getContext("2d");
@@ -9,7 +9,13 @@ export function makeRenderer(canvas) {
   const icon = src => {
     if (!src) return null;
     let im = imgs.get(src);
-    if (!im) { im = new Image(); im.crossOrigin = "anonymous"; im.src = src; imgs.set(src, im); }
+    if (!im) {
+      im = new Image(); im.crossOrigin = "anonymous";
+      // The cards show the same pictures as plain <img>s; if the browser hands this CORS request
+      // that copy and refuses it (seen with Chamber's icons), ask again under a fresh address.
+      im.onerror = () => { if (!im.retried) { im.retried = true; im.src = src + (src.includes("?") ? "&" : "?") + "map=1"; } };
+      im.src = src; imgs.set(src, im);
+    }
     return im.complete && im.naturalWidth ? im : null;
   };
   const sq = x => String(x || "").toLowerCase().replace(/[^a-z]/g, "");
@@ -85,8 +91,20 @@ export function makeRenderer(canvas) {
     const unit = (x, y, r) => { const [a, b] = px(x, y), [c, d] = px(x + r * G, y); return Math.hypot(c - a, d - b); };
     const onMap = placedAt(replay, round, time);
     for (const pass of [0, 1]) for (const p of onMap) {
-      const st = placedStyle(p), ab = placedAbility(replay, p), art = placedArt(replay, p);
-      const [x, y] = px(p.x, p.y), col = ab.team ? COL[ab.team] : "#ffffff", age = time - p.t0;
+      const st = placedStyle(p), ab = placedAbility(replay, p), art = placedArt(replay, p), pos = placedPos(p, time);
+      const [x, y] = px(pos.x, pos.y), col = ab.team ? COL[ab.team] : "#ffffff", age = time - p.t0;
+      if (pass === 0 && pos.moving) {
+        // Moving pawns (drones, Wingman, Prowler): the last 3 s of their path as a faint trail.
+        ctx.strokeStyle = col + "66"; ctx.lineWidth = 0.003 * S; ctx.setLineDash([0.004 * S, 0.004 * S]); ctx.beginPath();
+        let first = true;
+        for (const q of p.path) {
+          if (q[0] < time - 3) continue; if (q[0] > time) break;
+          const [a, b] = px(q[1], q[2]); first ? ctx.moveTo(a, b) : ctx.lineTo(a, b); first = false;
+        }
+        if (!first) { ctx.lineTo(x, y); ctx.stroke(); }
+        ctx.setLineDash([]);
+        continue;
+      }
       const artImg = art && icon(art.src);
       if (pass === 0 && st.kind === "viperwall") {
         // Viper's Toxic Screen: a straight green line. Drawn through the points the replay
@@ -197,8 +215,16 @@ export function makeRenderer(canvas) {
       if (st.kind === "pulse" || st.kind === "burst") continue;
       // Icon in a small team-coloured disc.
       const ic = view.icons?.[ab.agent], src = ab.ult ? ic?.ult : ab.name && ic?.abil?.[sq(ab.name)]?.src;
-      const im = icon(src), d = 0.013 * S;
-      ctx.fillStyle = "#0f1419d9"; ctx.strokeStyle = col; ctx.lineWidth = 0.0025 * S;
+      const im = icon(src), d = (pos.moving ? 0.015 : 0.013) * S;
+      if (pos.moving && pos.yaw != null) { // which way a drone faces: a small pointer on its disc
+        const P2 = (x2, y2) => px(pos.x + x2, pos.y + y2), a = pos.yaw * Math.PI / 180, L = 1;
+        const [fx, fy] = P2(Math.cos(a) * L, Math.sin(a) * L), ang = Math.atan2(fy - y, fx - x);
+        ctx.fillStyle = col; ctx.beginPath();
+        ctx.moveTo(x + Math.cos(ang) * d * 1.65, y + Math.sin(ang) * d * 1.65);
+        ctx.lineTo(x + Math.cos(ang + 0.55) * d, y + Math.sin(ang + 0.55) * d);
+        ctx.lineTo(x + Math.cos(ang - 0.55) * d, y + Math.sin(ang - 0.55) * d); ctx.fill();
+      }
+      ctx.fillStyle = "#0f1419d9"; ctx.strokeStyle = col; ctx.lineWidth = (pos.moving ? 0.0035 : 0.0025) * S;
       ctx.beginPath(); ctx.arc(x, y, d, 0, 7); ctx.fill(); ctx.stroke();
       if (im) ctx.drawImage(im, x - d * 0.72, y - d * 0.72, d * 1.44, d * 1.44);
       else { ctx.fillStyle = col; ctx.beginPath(); ctx.arc(x, y, d * 0.35, 0, 7); ctx.fill(); }
