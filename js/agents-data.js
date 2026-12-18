@@ -46,6 +46,9 @@ export const OT_CREDITS = 5000;
 //   cls: part of the replay's class name for that ability. Only set for agents seen in a
 //     real replay; the charges and cooldowns shown always come from the replay itself.
 //   pool: uses another ability's charges (Reyna's Dismiss shares Devour's).
+// Among initiators only Breach's Fault Line, Fade's Haunt, Gekko's Wingman and Dizzy (from
+// when he picks them back up), KAY/O's ZERO/POINT, Skye's Guiding Light and Sova's Recon Bolt
+// come back on a timer; Tejo has none. Sage's timer is on Healing Orb, not Barrier Orb.
 // Cooldowns are patch 13.11. Checked against the 13.00 notes (initiator signatures 60 s to
 // 50 s, Deadlock GravNet 60 s to 50 s, Gekko reclaim 20 s to 15 s, Veto Interceptor reclaim
 // 30 s to 20 s), 10.04 (Clove Ruse 30 s to 40 s), and timings measured in a 13.11 replay
@@ -73,8 +76,8 @@ export const ABILITIES = {
   Skye: [A("Regrowth"), A("Trailblazer"), A("Guiding Light", 2, "timer", { cd: 50 })],
   "KAY/O": [A("FRAG/ment"), A("FLASH/drive", 2), A("ZERO/POINT", 1, "timer", { cd: 50 })],
   Fade: [A("Prowler", 2), A("Seize"), A("Haunt", 1, "timer", { cd: 50 })],
-  Gekko: [A("Mosh Pit"), A("Wingman", 1, "conditional_timer", { cd: 15, cdShort: 15, note: "pick up within 20 s" }),
-    A("Dizzy", 1, "conditional_timer", { cd: 15, cdShort: 15, note: "pick up within 20 s" })],
+  Gekko: [A("Mosh Pit"), A("Wingman", 1, "conditional_timer", { cd: 15, cdShort: 15, note: "the cooldown starts once Gekko picks the globule back up" }),
+    A("Dizzy", 1, "conditional_timer", { cd: 15, cdShort: 15, note: "the cooldown starts once Gekko picks the globule back up" })],
   Tejo: [A("Stealth Drone"), A("Special Delivery"), A("Guided Salvo", 2)],
   // Controllers
   Brimstone: [A("Stim Beacon"), A("Incendiary"), A("Sky Smoke", 3)],

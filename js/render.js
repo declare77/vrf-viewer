@@ -1,5 +1,5 @@
-import { stateAt, trail, isDead, eventsIn, roleColor, placedAt, placedStyle, placedHealth, placedAbility, placedArt, wallGroup } from "./replay.js?v=20261218k";
-import { ARENA } from "./sample.js?v=20261218k";
+import { stateAt, trail, isDead, eventsIn, roleColor, placedAt, placedStyle, placedHealth, placedAbility, placedArt, wallGroup, wallRuns, WALL_GAP } from "./replay.js?v=20261218l";
+import { ARENA } from "./sample.js?v=20261218l";
 
 export function makeRenderer(canvas) {
   const ctx = canvas.getContext("2d");
@@ -91,18 +91,21 @@ export function makeRenderer(canvas) {
       if (pass === 0 && st.kind === "viperwall") {
         // Viper's Toxic Screen: a straight green line. Drawn through the points the replay
         // records it was laid along; without them, 60 m from where it was cast, the way she faced.
-        let line = (p.pts || []).filter(q => q[0] <= time + 0.05).map(q => px(q[1], q[2]));
-        if (line.length < 2 && p.yaw != null) {
+        // Where it went through a teleporter it is cut there and picks up again at the exit.
+        let lines = wallRuns(p.pts, time, WALL_GAP * G).map(r => r.map(q => px(q[1], q[2])));
+        if (!lines.length && p.yaw != null) {
           const a = p.yaw * Math.PI / 180, L = Math.min(1, age / 1.2) * st.r * G;
-          line = [[x, y], px(p.x + Math.cos(a) * L, p.y + Math.sin(a) * L)];
+          lines = [[[x, y], px(p.x + Math.cos(a) * L, p.y + Math.sin(a) * L)]];
         }
-        if (line.length >= 2) {
-          ctx.lineCap = "round"; ctx.lineJoin = "round";
-          for (const [w, c] of [[Math.max(unit(p.x, p.y, 120), 0.009 * S), "#36d16a55"], [Math.max(unit(p.x, p.y, 45), 0.0045 * S), "#4fe885ee"]]) {
-            ctx.strokeStyle = c; ctx.lineWidth = w; ctx.beginPath(); ctx.moveTo(...line[0]);
+        ctx.lineCap = "round"; ctx.lineJoin = "round";
+        for (const [w, c] of [[Math.max(unit(p.x, p.y, 120), 0.009 * S), "#36d16a55"], [Math.max(unit(p.x, p.y, 45), 0.0045 * S), "#4fe885ee"]]) {
+          ctx.strokeStyle = c; ctx.lineWidth = w; ctx.beginPath();
+          for (const line of lines) {
+            ctx.moveTo(...line[0]);
+            if (line.length === 1) ctx.lineTo(line[0][0] + 0.01, line[0][1]); // a single point still shows as a dot
             for (const q of line.slice(1)) ctx.lineTo(...q);
-            ctx.stroke();
           }
+          ctx.stroke();
         }
         continue;
       }

@@ -18,7 +18,7 @@
 //   assists?: { [playerId]: { t: [...], n: [...] } }       // running total
 //   abilities?: { [playerId]: { [abilityClass]: { res: { t, n }, cd: [[start, end|null]] } } }
 // }
-import { isSidearm, ULT_COST, ABILITIES, buySeconds, OT_START, drawVotesNeeded } from "./agents-data.js?v=20261218k";
+import { isSidearm, ULT_COST, ABILITIES, buySeconds, OT_START, drawVotesNeeded } from "./agents-data.js?v=20261218l";
 
 export function normalize(raw) {
   if (!raw || raw.version !== 1) throw new Error("Unsupported replay data (expected version 1).");
@@ -290,6 +290,15 @@ export function abilitySlots(replay, id) {
     if (spare) take(spare, k, true);
     else slots.push({ name: prettyClass(k), max: maxOf(k) || 1, type: data[k].cd.length ? "timer" : "none", cls: k, data: data[k], guessed: true });
   }
+  // Only abilities that really come back on a timer show a cooldown. When a guessed match put
+  // the class that has recorded cooldowns on an ability without one (Fade's Seize in place of
+  // Haunt, say), swap it onto the agent's timed ability.
+  const timed = s => s.type === "timer" || s.type === "conditional_timer";
+  for (const s of slots) {
+    if (!timed(s) || s.data?.cd.length) continue;
+    const o = slots.find(o => o !== s && !timed(o) && o.guessed && o.data?.cd.length && ref.includes(ref.find(r => r.name === o.name)));
+    if (o && (!s.data || s.guessed)) { const [c, d] = [s.cls, s.data]; s.cls = o.cls; s.data = o.data; s.guessed = true; o.cls = c; o.data = d; }
+  }
   for (const s of slots) if (s.pool) s.poolSlot = slots.find(o => o.name === s.pool) || null;
   return (cache[id] = slots);
 }
@@ -314,7 +323,8 @@ export function abilitiesAt(replay, id, time) {
     out.max = Math.max(s.max, out.charges);
     // Last use this round: where the count last went down.
     for (let j = i; j > 0 && t[j] >= round.start; j--) if (n[j] < n[j - 1]) { out.lastUse = t[j]; break; }
-    for (const [a, b] of (s.poolSlot ? [] : s.data.cd)) {
+    const coolable = s.type === "timer" || s.type === "conditional_timer";
+    for (const [a, b] of (s.poolSlot || !coolable ? [] : s.data.cd)) {
       if (a > time || a < round.start - 0.5) continue;
       const end = b ?? round.end, roundOver = Math.abs(end - round.end) < 0.6;
       if (time >= end) continue;
@@ -353,6 +363,22 @@ export function placedStyle(p) {
   if (st.kind === "smoke" && SMOKE_R[p.code]) st.r = SMOKE_R[p.code];
   return (p._st = st);
 }
+// Viper's Toxic Screen as runs of points up to `time`. The wall's emitters sit about 2 m
+// apart, so a much bigger step means the wall went through a teleporter (Bind): the line
+// stops at the way in and starts again at the way out, with nothing drawn across the map.
+export const WALL_GAP = 800; // 8 m in game units
+export function wallRuns(pts, time, gap = WALL_GAP) {
+  const runs = [];
+  let run = [];
+  for (const q of pts || []) {
+    if (q[0] > time + 0.05) break;
+    const last = run[run.length - 1];
+    if (last && Math.hypot(q[1] - last[1], q[2] - last[2]) > gap) { runs.push(run); run = []; }
+    run.push(q);
+  }
+  if (run.length) runs.push(run);
+  return runs;
+}
 // Pictures for some abilities, drawn at the ability's real size (radius in game units,
 // 1 m = 100). Sizes are from outside sources, not the replay. Matched by agent and ability
 // name, or by the agent's codename and the object's class when the name isn't known.
@@ -380,7 +406,7 @@ export function placedArt(replay, p) {
   let a = name && agent ? ART.find(e => sqz(e.agent) === agent && sqz(e.name) === name) : null;
   a ??= ART.find(e => e.code && new RegExp(`^(${e.code})$`).test(p.code) && e.re.test(p.cls) && (!agent || sqz(e.agent) === agent));
   a ??= ART.find(e => !e.code && e.re.test(p.cls));
-  return (p._art = a ? { ...a, src: `img/abil/${a.img}.png?v=20261218k` } : null);
+  return (p._art = a ? { ...a, src: `img/abil/${a.img}.png?v=20261218l` } : null);
 }
 // Sage's wall comes as one object per segment: the segments laid together, in order along the wall.
 export function wallGroup(replay, p) {
