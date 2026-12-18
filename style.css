@@ -188,3 +188,8 @@ background:conic-gradient(#ffffffb0 var(--p),#ffffff1a 0);-webkit-mask:radial-gr
 .card .pips i{width:.55em;height:3px;border-radius:1px;background:#ffffff2e}
 .card .pips i.on{background:#fff}
 @media (max-height:720px){.card .abil{display:none}}
+/* Room for the ability row: a little less height for the text rows above it. */
+.card .info:has(.abil:not([hidden])) .nm,.card .info:has(.abil:not([hidden])) .kd,.card .info:has(.abil:not([hidden])) .hp{font-size:1.1em}
+.card .info:has(.abil:not([hidden])) .gun img{height:1.25em}
+.card .gn{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
+.card .ab .ic{width:1.3em;height:1.3em}

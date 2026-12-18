@@ -77,5 +77,5 @@ Not affiliated with or endorsed by Riot Games.
 
 ## Updating the site
 Every script, the stylesheet and the WebAssembly file are loaded with a `?v=` tag
-(for example `js/main.js?v=20261218d`). Change that tag everywhere in `index.html` and
+(for example `js/main.js?v=20261218e`). Change that tag everywhere in `index.html` and
 `js/*.js` whenever files change, so browsers never mix a cached old file with new ones.
