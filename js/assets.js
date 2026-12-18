@@ -42,7 +42,8 @@ export async function agentIcons(names) {
     const a = agents.find(a => a.displayName.toLowerCase() === String(n).toLowerCase());
     if (a?.displayIconSmall) {
       const img = await loadImage(a.displayIconSmall);
-      if (img) out[n] = { img, src: a.displayIconSmall };
+      const ultIcon = (a.abilities || []).find(x => x.slot === "Ultimate")?.displayIcon || null;
+      if (img) out[n] = { img, src: a.displayIconSmall, ult: ultIcon };
     }
   }));
   return out;
@@ -53,5 +54,17 @@ export async function agentDisplayNames() {
   agentsP ??= getJSON(`${API}/agents?isPlayableCharacter=true`).catch(() => []);
   const out = {};
   for (const a of await agentsP) if (a.developerName) out[a.developerName] = a.displayName;
+  return out;
+}
+
+// Gun folder (e.g. "Rifles/AK") -> { name, src } from valorant-api, matched on the asset folder.
+let weaponsP = null;
+export async function weaponInfo() {
+  weaponsP ??= getJSON(`${API}/weapons`).catch(() => []);
+  const out = {};
+  for (const w of await weaponsP) {
+    const m = String(w.assetPath || "").match(/Equippables\/Guns\/(.+)\/[^/]+$/);
+    if (m) out[m[1]] = { name: w.displayName, src: w.killStreamIcon || w.displayIcon };
+  }
   return out;
 }

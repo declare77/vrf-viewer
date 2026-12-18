@@ -188,6 +188,46 @@ export function buildReplay(raw, opts = {}) {
   const seen = {};
   for (const p of players) { const k = p.team + p.name; seen[k] = (seen[k] || 0) + 1; if (seen[k] > 1) p.name += ` ${seen[k]}`; }
 
+  // --- Health: each body's health section is the one that resets to 100 each round.
+  const lifeBy = new Map(); // pawn -> Map(section -> rows)
+  for (const [t, pawn, sec, v10] of raw.life || []) {
+    if (!pawnOwner.has(pawn)) continue;
+    let m = lifeBy.get(pawn); if (!m) lifeBy.set(pawn, m = new Map());
+    let rows = m.get(sec); if (!rows) m.set(sec, rows = []);
+    rows.push([t / 1000, v10 / 10]);
+  }
+  const vitals = {};
+  for (const [pawn, m] of lifeBy) {
+    let best = null, n100 = 0;
+    for (const [sec, rows] of m) { const n = rows.filter(r => r[1] === 100).length; if (n > n100) { n100 = n; best = sec; } }
+    if (best == null) continue;
+    const id = pid(pawnOwner.get(pawn));
+    const v = vitals[id] ??= [];
+    v.push(...m.get(best));
+  }
+  for (const id in vitals) {
+    const rows = vitals[id].sort((a, b) => a[0] - b[0]);
+    vitals[id] = { t: rows.map(r => r[0]), hp: rows.map(r => Math.max(0, Math.round(r[1]))) };
+  }
+
+  // --- Ultimate points, on the player state.
+  const ult = {};
+  for (const [t, ps, n] of raw.ult || []) {
+    if (!playerIds.includes(ps)) continue;
+    const u = ult[pid(ps)] ??= { t: [], n: [] };
+    u.t.push(t / 1000); u.n.push(n);
+  }
+
+  // --- Guns each body switched to, as the gun's folder (e.g. "Rifles/AK").
+  const gunKey = cp => (String(cp).match(/\/Equippables\/Guns\/(.+)\/[^/]+$/) || [])[1] || null;
+  const loadout = {};
+  for (const [t, pawn, g] of raw.equips || []) {
+    const key = gunKey((raw.guns || {})[g]);
+    if (!key || !pawnOwner.has(pawn)) continue;
+    (loadout[pid(pawnOwner.get(pawn))] ??= []).push([t / 1000, key]);
+  }
+  for (const id in loadout) loadout[id].sort((a, b) => a[0] - b[0]);
+
   const mapName = String(meta.map || "").split("/").pop() || "Unknown map";
   return {
     version: 1, source: "vrf",
@@ -195,5 +235,6 @@ export function buildReplay(raw, opts = {}) {
     map: { name: mapName, coord: "game", mapUrl: meta.map },
     teams: { A: { name: "Left team" }, B: { name: "Right team" } },
     players, rounds, tracks, events, utility: [],
+    vitals, ult, loadout,
   };
 }

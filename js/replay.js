@@ -8,8 +8,12 @@
 //   rounds: [{ index, start, end, combat?, over?, attackers: "A"|"B", winner: "A"|"B"|null, site? }],  // combat = buy phase ends
 //   tracks: { [playerId]: { t: [...], x: [...], y: [...], yaw: [...], hp: [...] } },  // t in s
 //   events: [{ t, type: "kill"|"plant"|"defuse"|"detonate", killer?, victim?, player?, weapon?, x?, y? }],
-//   utility: [{ t0, t1, kind: "smoke"|"molly"|"wall"|"flash", team, x, y, r?, x2?, y2? }]
+//   utility: [{ t0, t1, kind: "smoke"|"molly"|"wall"|"flash", team, x, y, r?, x2?, y2? }],
+//   vitals?: { [playerId]: { t: [...], hp: [...] } },      // health whenever it changed
+//   ult?: { [playerId]: { t: [...], n: [...] } },          // ultimate points
+//   loadout?: { [playerId]: [[t, gunKey]] }                // guns switched to, e.g. "Rifles/AK"
 // }
+import { isSidearm } from "./agents-data.js";
 
 export function normalize(raw) {
   if (!raw || raw.version !== 1) throw new Error("Unsupported replay data (expected version 1).");
@@ -22,7 +26,8 @@ export function normalize(raw) {
   r.events.sort((a, b) => a.t - b.t);
   r.rounds.sort((a, b) => a.index - b.index);
   r.duration = Math.max(...r.rounds.map(x => x.end));
-  r.hasHp = Object.values(r.tracks).some(tr => tr.hp.length > 0);
+  r.vitals ||= {}; r.ult ||= {}; r.loadout ||= {};
+  r.hasHp = Object.keys(r.vitals).length > 0 || Object.values(r.tracks).some(tr => tr.hp.length > 0);
   return r;
 }
 
@@ -56,7 +61,7 @@ export function stateAt(replay, id, time) {
     x: tr.x[i] + (tr.x[j] - tr.x[i]) * f,
     y: tr.y[i] + (tr.y[j] - tr.y[i]) * f,
     yaw: lerpAngle(tr.yaw[i], tr.yaw[j], f),
-    hp: tr.hp.length ? tr.hp[i] : 100,
+    hp: hpAt(replay, id, time),
   };
 }
 
@@ -119,4 +124,37 @@ export function roundClock(replay, round, time) {
   if (round.combat != null && time < round.combat) return { phase: "buy", left: round.combat - time };
   const c = round.combat ?? round.start;
   return { phase: "combat", left: Math.max(0, 100 - (time - c)) };
+}
+
+function lastAt(t, vals, time, dflt) { const i = idx(t, time); return i < 0 ? dflt : vals[i]; }
+
+export function hpAt(replay, id, time) {
+  const v = replay.vitals[id];
+  if (v) return lastAt(v.t, v.hp, time, 100);
+  const tr = replay.tracks[id];
+  return tr && tr.hp.length ? lastAt(tr.t, tr.hp, time, 100) : 100;
+}
+
+export function ultAt(replay, id, time) {
+  const u = replay.ult[id];
+  return u ? lastAt(u.t, u.n, time, 0) : null;
+}
+
+// The gun to show for a player: the last primary they switched to since their last death,
+// otherwise the last sidearm.
+export function weaponAt(replay, id, time) {
+  const lo = replay.loadout[id];
+  if (!lo) return null;
+  let died = -Infinity;
+  for (const e of replay.events) { if (e.t > time) break; if (e.type === "kill" && e.victim === id) died = e.t; }
+  // Everyone starts over with a Classic at half time (the first side swap).
+  const half = replay.rounds.find((r, i) => i > 0 && r.attackers !== replay.rounds[i - 1].attackers);
+  if (half && half.start <= time) died = Math.max(died, half.start - 0.001);
+  let primary = null, side = null;
+  for (const [t, key] of lo) {
+    if (t > time) break;
+    if (t <= died) continue;
+    if (isSidearm(key)) side = key; else primary = key;
+  }
+  return primary || side;
 }

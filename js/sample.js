@@ -147,8 +147,21 @@ export function sampleMatch() {
     clock = end + 0.5;
   });
 
+  // Made-up loadouts (pistols in round 1, rifles after) and ult points (one per kill or death).
+  const COST = { Jett: 8, Omen: 7, Sova: 8, Killjoy: 9, Breach: 8, Reyna: 7, Viper: 9, Cypher: 7, Skye: 8, Sage: 7 };
+  const GUN = ["Rifles/AK", "Rifles/Carbine", "SniperRifles/Boltsniper", "Rifles/AK", "SubMachineGuns/MP5"];
+  const loadout = {}, ult = {};
+  players.forEach((p, k) => {
+    loadout[p.id] = rounds.map(r => [r.start + 1, r.index === 0 ? (k % 3 ? "Sidearms/BasePistol" : "Sidearms/Luger") : GUN[k % 5]]);
+    ult[p.id] = { t: [0], n: [0] };
+  });
+  for (const e of events) if (e.type === "kill") for (const id of [e.killer, e.victim]) {
+    const u = ult[id], p = players.find(q => q.id === id);
+    u.t.push(e.t); u.n.push(Math.min(COST[p.agent], u.n[u.n.length - 1] + 1));
+  }
+
   return {
-    version: 1, source: "sample",
+    version: 1, source: "sample", loadout, ult,
     map: { name: "Demo arena", coord: "uv" },
     teams: { A: { name: "Left team" }, B: { name: "Right team" } },
     players, rounds, tracks, events, utility,

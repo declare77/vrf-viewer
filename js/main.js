@@ -1,7 +1,8 @@
-import { normalize, eventsIn, isDead, stateAt, score, roleOf, kdAt, roundClock } from "./replay.js";
+import { normalize, eventsIn, isDead, stateAt, score, roleOf, kdAt, roundClock, ultAt, weaponAt } from "./replay.js";
+import { ULT_COST, GUNS } from "./agents-data.js";
 import { sampleMatch } from "./sample.js";
 import { makeRenderer } from "./render.js";
-import { findMap, agentIcons, agentDisplayNames } from "./assets.js";
+import { findMap, agentIcons, agentDisplayNames, weaponInfo } from "./assets.js";
 import { sniffVrf, parseVrf } from "./vrf.js";
 
 const $ = id => document.getElementById(id);
@@ -46,6 +47,7 @@ async function load(raw) {
     const m = await findMap(r.map.image); if (m) S.view.image = m.image;
   }
   agentIcons([...new Set(r.players.map(p => p.agent))]).then(icons => { S.view.icons = icons; buildRoster(); });
+  weaponInfo().then(w => { S.guns = w; for (const c of document.querySelectorAll(".card")) c.dataset.key = ""; });
   $("matchInfo").textContent = `${r.map.name} · ${r.rounds.length} rounds · ${r.players.length} players` +
     (r.source === "sample" ? " · sample data" : "");
   buildRounds(); buildRoster();
@@ -66,6 +68,16 @@ function buildRounds() {
   });
 }
 
+// Ult orb: the ultimate's icon inside a ring of one dash per point; filled dashes are points earned.
+function ultOrb(cost, icon) {
+  const r = 44, C = 2 * Math.PI * r, gap = cost > 1 ? 7 : 0, seg = C / cost - gap;
+  const dashes = Array.from({ length: cost }, (_, i) =>
+    `<circle class="d" data-i="${i}" r="${r}" cx="50" cy="50" transform="rotate(-90 50 50)" stroke-dasharray="${seg.toFixed(2)} ${(C - seg).toFixed(2)}" stroke-dashoffset="${(-i * C / cost - gap / 2).toFixed(2)}"/>`).join("");
+  return `<svg viewBox="0 0 100 100">${dashes}<circle class="core" r="33" cx="50" cy="50"/>` +
+    (icon ? `<image href="${icon}" x="28" y="28" width="44" height="44"/>` : `<text x="50" y="57" text-anchor="middle">X</text>`) +
+    `</svg><span class="un"></span>`;
+}
+
 // One card per player, left team on the left of the map, right team on the right.
 function buildRoster() {
   if (!S.replay) return;
@@ -76,7 +88,9 @@ function buildRoster() {
       const ic = S.view.icons?.[p.agent];
       c.innerHTML = `<div class="por">${ic ? `<img src="${ic.src}" alt="">` : `<span class="ini"></span>`}</div>
         <div class="info"><div class="row1"><span class="nm"></span><span class="kd"></span></div>
-        <div class="bar"><i></i></div><div class="row2"><span class="hp"></span><span class="st"></span></div></div>`;
+        <div class="hpline"><div class="bar"><i></i></div><span class="hp"></span></div>
+        <div class="row3"><span class="gun"><img alt="" hidden><span class="gn"></span></span><span class="st"></span></div></div>
+        <div class="ult" title="Ultimate points">${ultOrb(ULT_COST[p.agent] || 8, ic?.ult)}</div>`;
       if (!ic) c.querySelector(".ini").textContent = p.agent.slice(0, 2);
       c.querySelector(".nm").textContent = p.name;
       c.title = p.name === p.agent ? p.agent : `${p.name} · ${p.agent}`;
@@ -126,9 +140,11 @@ function updateUI() {
   const kd = kdAt(R, S.time), cards = document.querySelectorAll(".card");
   for (const c of cards) {
     const id = c.dataset.id, dead = isDead(R, id, r, S.time);
-    const st = stateAt(R, id, S.time), hp = dead ? 0 : st ? Math.round(st.hp) : 0;
+    // A body reads 0 before its first spawn; alive and 0 means not reported yet.
+    const st = stateAt(R, id, S.time), raw = st ? Math.round(st.hp) : 0, hp = dead ? 0 : raw > 0 ? raw : 100;
     const k = kd[id] || { k: 0, d: 0 };
-    const key = `${dead}|${hp}|${k.k}|${k.d}`;
+    const pts = ultAt(R, id, S.time), gun = weaponAt(R, id, S.time);
+    const key = `${dead}|${hp}|${k.k}|${k.d}|${pts}|${gun}`;
     if (c.dataset.key === key) continue;
     c.dataset.key = key;
     c.classList.toggle("dead", dead);
@@ -141,6 +157,20 @@ function updateUI() {
       killer = e && R.byId[e.killer] ? `by ${R.byId[e.killer].name}` : "";
     }
     c.querySelector(".st").textContent = killer;
+    // Gun: the primary if they have one, else the sidearm.
+    const gi = gun && S.guns?.[gun], gimg = c.querySelector(".gun img");
+    c.querySelector(".gn").textContent = gun ? (gi?.name || GUNS[gun] || gun.split("/").pop()) : "";
+    if (gi?.src) { if (gimg.getAttribute("src") !== gi.src) gimg.src = gi.src; gimg.hidden = false; } else gimg.hidden = true;
+    // Ult points.
+    const ultEl = c.querySelector(".ult");
+    ultEl.hidden = pts == null;
+    if (pts != null) {
+      const p = R.byId[id], cost = ULT_COST[p.agent] || 8;
+      ultEl.querySelectorAll(".d").forEach(d => d.classList.toggle("on", +d.dataset.i < pts));
+      ultEl.classList.toggle("ready", pts >= cost);
+      ultEl.querySelector(".un").textContent = pts >= cost ? "READY" : `${pts}/${cost}`;
+      ultEl.title = `Ultimate: ${pts} of ${cost} points`;
+    }
   }
 
   // Kill feed: newest on top, last 6 of this round.

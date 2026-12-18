@@ -13,7 +13,10 @@ Any static server, e.g. `npx serve .` then open the printed address.
   The top bar shows each side's score, round and round timer (buy phase, 1:40, then the 0:45
   spike timer), with a sword for the attacking side and a shield for the defending side.
   Attack is red and defense is blue, and the colours follow the side swap at half time.
-- Player cards: agent, kills and deaths so far, alive or dead and who got the kill.
+- Player cards that fill each side: agent, kills and deaths so far, a health bar with the
+  number, the gun they carry (their primary if they have one, otherwise their sidearm), and
+  their ultimate points as a ring of dashes around the ult icon, one dash per point.
+  Ultimate costs are for patch 13.11, from the official VALORANT Wiki (see `js/agents-data.js`).
 - Minimap player: rounds bar (coloured by which side won, with a gap at the side swap),
   play/pause, scrubber with kill/plant marks, 0.5–8× speed, trails, vision cones, kill feed
   over the map, spike.
@@ -25,9 +28,12 @@ Any static server, e.g. `npx serve .` then open the printed address.
 - Teams are worked out from spawn sides and kills, attackers from who carries the spike.
   Round winners are inferred from spike events and eliminations (checked on a 13.11 Haven
   match: 24 rounds, final score 13-11).
-- Not read from real replays yet: health and armour, credits, weapons, ability charges,
-  ultimate points and utility on the map. Cards show alive or dead instead of a health number.
-  vrfkit documents where each of these lives in the replay, so they can be added.
+- Health comes from the replay's damage and heal updates. Armour isn't shown: the replay
+  only reports it when it takes a hit, not when it's bought.
+- The gun shown is the last primary a player switched to since they last died (or since half
+  time), so a gun dropped for a teammate stays on the card until that player dies.
+- Not read from real replays yet: credits, ability charges and utility on the map.
+- Replays have no assists, so cards show kills and deaths.
 - Each new Valorant patch needs a vrfkit update before its replays open.
 
 ## How it fits together

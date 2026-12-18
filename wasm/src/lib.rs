@@ -4,7 +4,7 @@
 //! needs, as one JSON string. Player, team and round assembly happens in
 //! `js/vrf-model.js`, so this side stays a thin, faithful extraction.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashMap};
 
 use serde_json::{Value, json};
 use vrfkit::gameplay::{GameplayKind, native_event, round_phase_event, spawned_character_observation};
@@ -55,6 +55,15 @@ pub fn extract(bytes: &[u8]) -> Result<String, String> {
     let mut events: Vec<Value> = Vec::new();
     let mut last_kept: BTreeMap<u32, u32> = BTreeMap::new();
     let mut mv: Vec<f32> = Vec::new(); // pawn, t, x, y, yaw
+    // Equippable actors (guns): guid -> class path.
+    let mut gun_classes: BTreeMap<u32, String> = BTreeMap::new();
+    let mut equips: Vec<[u32; 3]> = Vec::new(); // [t, pawn, equippable]
+    let mut last_equip: HashMap<u32, u32> = HashMap::new();
+    let mut ult: Vec<[u32; 3]> = Vec::new(); // [t, player_state, points]
+    // Damage-section results on player bodies: [t, pawn, section, value * 10].
+    let mut life: Vec<[i64; 4]> = Vec::new();
+    // One LifeChangeEvents element arrives as separate member rows; pair them.
+    let mut pending: HashMap<(u32, String), (Option<u32>, Option<f64>)> = HashMap::new();
 
     let summary = ReplayReader::new().read(bytes, |event| -> Result<(), String> {
         match event {
@@ -64,6 +73,9 @@ pub fn extract(bytes: &[u8]) -> Result<String, String> {
                     if let Some(cp) = &a.class_path {
                         if cp.contains("_PC_C") || cp.contains("BombEquippable") {
                             classes.insert(a.actor_net_guid, cp.clone());
+                        }
+                        if cp.contains("/Equippables/Guns/") {
+                            gun_classes.insert(a.actor_net_guid, cp.clone());
                         }
                     }
                 }
@@ -86,6 +98,45 @@ pub fn extract(bytes: &[u8]) -> Result<String, String> {
                                 if classes.get(&f.actor_net_guid).is_some_and(|c| c.contains("BombEquippable")) {
                                     owners.push([i64::from(f.time_ms), i64::from(f.actor_net_guid), v]);
                                 }
+                            }
+                        }
+                        Some("NumUltimatePoints") => {
+                            if let Some(v) = f.value_i64 {
+                                ult.push([f.time_ms, f.actor_net_guid, v.max(0) as u32]);
+                            }
+                        }
+                        Some("CurrentEquippable") | Some("NewCurrentEquippable") => {
+                            if let Some(v) = f.value_i64 {
+                                let v = v as u32;
+                                if v != 0
+                                    && classes.get(&f.actor_net_guid).is_some_and(|c| c.contains("_PC_C"))
+                                    && last_equip.get(&f.actor_net_guid) != Some(&v)
+                                {
+                                    last_equip.insert(f.actor_net_guid, v);
+                                    equips.push([f.time_ms, f.actor_net_guid, v]);
+                                }
+                            }
+                        }
+                        Some(n) if n.ends_with(".ChangedComponent") || n.ends_with(".LifeResult") => {
+                            if !classes.get(&f.actor_net_guid).is_some_and(|c| c.contains("_PC_C")) {
+                                continue;
+                            }
+                            let (prefix, member) = n.rsplit_once('.').unwrap_or((n, ""));
+                            let key = (f.actor_net_guid, format!("{}#{}", f.time_ms, prefix));
+                            let e = pending.entry(key.clone()).or_insert((None, None));
+                            if member == "ChangedComponent" {
+                                e.0 = f.value_i64.map(|v| v as u32);
+                            } else {
+                                e.1 = f.value_f64;
+                            }
+                            if let (Some(sec), Some(val)) = *e {
+                                life.push([
+                                    i64::from(f.time_ms),
+                                    i64::from(f.actor_net_guid),
+                                    i64::from(sec),
+                                    (val * 10.0).round() as i64,
+                                ]);
+                                pending.remove(&key);
                             }
                         }
                         _ => {
@@ -163,7 +214,20 @@ pub fn extract(bytes: &[u8]) -> Result<String, String> {
         })
         .collect();
 
+    // Only the guns someone actually held.
+    let held: std::collections::BTreeSet<u32> = equips.iter().map(|e| e[2]).collect();
+    let guns: BTreeMap<String, String> = gun_classes
+        .into_iter()
+        .filter(|(k, _)| held.contains(k))
+        .map(|(k, v)| (k.to_string(), v))
+        .collect();
+    equips.retain(|e| guns.contains_key(&e[2].to_string()));
+
     Ok(json!({
+        "guns": guns,
+        "equips": equips,
+        "ult": ult,
+        "life": life,
         "meta": meta,
         "classes": classes,
         "spawned": spawned,
