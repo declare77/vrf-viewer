@@ -156,3 +156,34 @@ select{background:#222b35;color:var(--text);border:1px solid var(--line);border-
 .hteam{gap:8px;padding:0 8px}.hteam .emblem{width:24px;height:24px}.hteam .role{font-size:11px}.hteam .sc{font-size:24px;min-width:28px}
 .hmid{min-width:90px}.tog{display:none}.controls{height:auto}
 .transport{grid-template-columns:1fr auto;row-gap:4px}.tgroup.end{grid-column:1/3;justify-content:center}.who span{display:none}}
+
+/* Buy phase: a lighter strip at the start of each round block, ending in a thin tick. */
+.chapters b>s{position:absolute;left:0;top:0;bottom:0;background:#ffd56a26;border-right:1px solid #ffffff8c;text-decoration:none;pointer-events:none}
+.chapters b.ot{background:#b48cff2e}
+.chapters b.ot.on{background:#b48cff4d}
+
+/* HUD: phase under the round clock, and overtime notes under the HUD. */
+.hud{position:relative}
+.hmid .phase{font-size:9px;letter-spacing:.18em;font-weight:800;color:var(--muted)}
+.hmid .phase.buy{color:#ffd56a}
+.hmid .phase.spike{color:var(--spike)}
+.hnote{position:absolute;top:100%;left:50%;transform:translateX(-50%);margin-top:6px;z-index:5;background:#000c;
+border:1px solid #b48cff66;color:#e6dcff;font:700 12px system-ui;padding:4px 10px;border-radius:6px;white-space:nowrap;pointer-events:none}
+
+/* Ability row: icon, white charge pips under it, cooldown sweep with seconds left. */
+.card .abil{display:flex;gap:.9em;align-items:flex-start}
+.cards.right .card .abil{flex-direction:row-reverse}
+.card .ab{display:flex;flex-direction:column;align-items:center;gap:3px;--p:0%}
+.card .ab .ic{position:relative;width:1.7em;height:1.7em;display:flex;align-items:center;justify-content:center}
+.card .ab .ic img{width:100%;height:100%;object-fit:contain}
+.card .ab .lt{font-size:.7em;font-weight:800;color:var(--muted);text-transform:uppercase}
+.card .ab .cdn{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;font:800 .78em system-ui;color:#fff;
+text-shadow:0 0 3px #000,0 0 2px #000}
+.card .ab.cool .ic img,.card .ab.empty .ic img{opacity:.35}
+.card .ab.cool .ic::before{content:"";position:absolute;inset:-2px;border-radius:50%;
+background:conic-gradient(#ffffffb0 var(--p),#ffffff1a 0);-webkit-mask:radial-gradient(circle,transparent 62%,#000 64%);mask:radial-gradient(circle,transparent 62%,#000 64%)}
+.card .ab.unknown .ic img{opacity:.6}
+.card .pips{display:flex;gap:2px;height:3px}
+.card .pips i{width:.55em;height:3px;border-radius:1px;background:#ffffff2e}
+.card .pips i.on{background:#fff}
+@media (max-height:720px){.card .abil{display:none}}

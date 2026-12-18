@@ -27,6 +27,24 @@ Any static server, e.g. `npx serve .` then open the printed address.
   ultimates (white stars) on the timeline. Hover a marker for who and when. An ultimate
   counts as used when that player's points drop from full to 0; the half-time reset, when
   everyone drops at once, doesn't count.
+- Buy phases: the start of each round block is tinted and ends in a thin tick where the buy
+  phase ends. Hovering the timeline shows the round, time and phase (Buy Phase, Live Round,
+  Spike Planted, Round Over), and the top bar shows the phase under the round clock. The
+  replay records when each buy phase ends; when it doesn't, the competitive lengths are
+  used (45 s for rounds 1, 13 and every overtime round, 30 s otherwise).
+- Overtime (round 25 on, after 12-12): overtime blocks are tinted purple, side swaps are
+  marked every round, and the top bar shows the draw vote during the buy phase after each
+  tied pair (6 votes at 13-13, 3 at 14-14, 1 from 15-15) and who won once a team is two
+  rounds clear. Credits and ultimate points always come from the replay; the 5,000-credit
+  overtime rule is shown only when a replay has no credits.
+- Abilities: each card shows the agent's basic and signature abilities with a white pip per
+  charge (dim once spent). A cooldown shows as a sweep round the icon with the seconds left;
+  hover an ability for its recharge rule, when it was last used and the exact round and time
+  it comes back (or that the round ends first). Charges and cooldowns are read from the
+  replay, so scrubbing either way always gives the same answer. Reference data for every
+  agent is in `js/agents-data.js` (patch 13.11); only Chamber, Clove, Jett, Omen, Phoenix,
+  Reyna and Sova have been matched against a real replay so far, and other agents' abilities
+  are paired by name or charge count (the tooltip says when a name isn't confirmed).
 - Minimap player: play/pause, ±5 s, previous/next round, 0.5–8× speed, trails, vision
   cones, kill feed over the map, spike. Keys: space, ← →, [ ].
 - Save JSON: keeps the minimap data of a parsed replay as a small file you can reopen or share.
@@ -40,7 +58,8 @@ Any static server, e.g. `npx serve .` then open the printed address.
 - Health comes from the replay's damage and heal updates.
 - Credits, guns and armour follow every buy, sell, rebuy, drop and pickup, because the replay
   names who holds each gun and armour item and records when it's sold or gone.
-- Not read from real replays yet: ability charges and utility on the map.
+- Not read from real replays yet: utility on the map, and the draw vote itself (the votes
+  needed come from the rules; no overtime replay has been checked yet).
 - Each new Valorant patch needs a vrfkit update before its replays open.
 
 ## How it fits together
@@ -58,5 +77,5 @@ Not affiliated with or endorsed by Riot Games.
 
 ## Updating the site
 Every script, the stylesheet and the WebAssembly file are loaded with a `?v=` tag
-(for example `js/main.js?v=20261218b`). Change that tag everywhere in `index.html` and
+(for example `js/main.js?v=20261218c`). Change that tag everywhere in `index.html` and
 `js/*.js` whenever files change, so browsers never mix a cached old file with new ones.

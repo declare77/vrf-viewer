@@ -1,3 +1,4 @@
+import { ABILITIES } from "./agents-data.js?v=20261218c";
 // Deterministic sample match on a made-up arena, in minimap (uv) space.
 // Lets the player be built and tested before the .vrf parser runs in the browser.
 
@@ -183,8 +184,32 @@ export function sampleMatch() {
   for (const e of events) if (e.type === "kill" && armor[e.victim]) armor[e.victim].push([e.t, null, 0]);
   for (const id in armor) armor[id].sort((x, y) => x[0] - y[0]);
 
+  // Made-up abilities: full at the start of each round, two used per round, and timed
+  // signatures coming back after their cooldown.
+  const abilities = {};
+  players.forEach((p, k) => {
+    const out = abilities[p.id] = {};
+    (ABILITIES[p.agent] || []).forEach((a, j) => {
+      if (a.type === "always_on" || a.pool) return;
+      const res = { t: [], n: [] }, cd = [];
+      for (const r of rounds) {
+        res.t.push(r.start); res.n.push(a.max);
+        const use = r.combat + 4 + ((k * 5 + j * 7 + r.index * 3) % 18);
+        if (j === 1 && (k + r.index) % 2) continue;
+        if (use >= r.end) continue;
+        res.t.push(use); res.n.push(a.max - 1);
+        if (a.type === "timer" || a.type === "conditional_timer") {
+          const back = use + (a.cd || 30);
+          cd.push([use, back < r.end ? back : r.end]);
+          if (back < r.end) { res.t.push(back); res.n.push(a.max); }
+        }
+      }
+      out[a.name] = { res, cd };
+    });
+  });
+
   return {
-    version: 1, source: "sample", loadout, ult, credits, armor,
+    version: 1, source: "sample", loadout, ult, credits, armor, abilities,
     map: { name: "Demo arena", coord: "uv" },
     teams: { A: { name: "Left team" }, B: { name: "Right team" } },
     players, rounds, tracks, events, utility,

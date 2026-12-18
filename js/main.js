@@ -1,9 +1,9 @@
-import { normalize, eventsIn, isDead, stateAt, score, roleOf, kdAt, roundClock, ultAt, weaponAt, creditsAt, assistsAt, armorAt, roundAt, playerMarks, sideSwaps } from "./replay.js?v=20261218b";
-import { ULT_COST, GUNS } from "./agents-data.js?v=20261218b";
-import { sampleMatch } from "./sample.js?v=20261218b";
-import { makeRenderer } from "./render.js?v=20261218b";
-import { findMap, agentIcons, agentDisplayNames, weaponInfo } from "./assets.js?v=20261218b";
-import { sniffVrf, parseVrf } from "./vrf.js?v=20261218b";
+import { normalize, eventsIn, isDead, stateAt, score, roleOf, kdAt, roundClock, ultAt, weaponAt, creditsAt, assistsAt, armorAt, roundAt, playerMarks, sideSwaps, buyEnd, isOvertime, matchState, matchWinner, abilitySlots, abilitiesAt } from "./replay.js?v=20261218c";
+import { ULT_COST, GUNS, OT_CREDITS } from "./agents-data.js?v=20261218c";
+import { sampleMatch } from "./sample.js?v=20261218c";
+import { makeRenderer } from "./render.js?v=20261218c";
+import { findMap, agentIcons, agentDisplayNames, weaponInfo, squash } from "./assets.js?v=20261218c";
+import { sniffVrf, parseVrf } from "./vrf.js?v=20261218c";
 
 const $ = id => document.getElementById(id);
 const canvas = $("map"), renderer = makeRenderer(canvas);
@@ -66,6 +66,8 @@ async function load(raw) {
 const span = () => { const R = S.replay; return [R.rounds[0].start, R.duration]; };
 const pct = t => { const [a, b] = span(); return `${((t - a) / (b - a) * 100).toFixed(3)}%`; };
 const where = t => { const r = roundAt(S.replay, t); return `Round ${r.index + 1} · ${fmt(t - r.start)}`; };
+const PHASE_NAME = { buy: "Buy Phase", combat: "Live Round", spike: "Spike Planted", over: "Round Over" };
+const phaseAt = t => { const r = roundAt(S.replay, t); return roundClock(S.replay, r, t).phase; };
 
 // Grey block per round (a thin underline in the winning side's colour), plus side-swap icons.
 function buildTimeline() {
@@ -74,8 +76,16 @@ function buildTimeline() {
     const b = document.createElement("b"), wr = r.winner ? roleOf(r, r.winner) : "";
     b.style.left = pct(r.start); b.style.width = `calc(${pct(r.end)} - ${pct(r.start)} - 3px)`;
     if (wr) b.style.setProperty("--w", `var(--${wr})`);
-    b.dataset.i = r.index; b.title = `Round ${r.index + 1}` + (wr ? ` · ${ROLE_NAME[wr].toLowerCase()} won (${r.winner === "A" ? "left" : "right"} team)` : "");
+    const ot = isOvertime(r), be = buyEnd(r);
+    b.dataset.i = r.index; b.classList.toggle("ot", ot);
+    b.title = `Round ${r.index + 1}` + (ot ? ` (overtime ${r.index + 2 - 25})` : "") +
+      (wr ? ` · ${ROLE_NAME[wr].toLowerCase()} won (${r.winner === "A" ? "left" : "right"} team)` : "") +
+      ` · buy phase ${Math.round(be - r.start)} s` + (r.combat == null ? " (standard length)" : "");
     b.appendChild(document.createElement("i"));
+    // The buy phase: a tinted strip at the start of the block, ending in a thin tick.
+    const buy = document.createElement("s");
+    buy.style.width = `${((be - r.start) / (r.end - r.start) * 100).toFixed(2)}%`;
+    b.appendChild(buy);
     el.appendChild(b);
   }
   $("timeline").setAttribute("aria-valuemax", Math.round(span()[1] - span()[0]));
@@ -143,9 +153,11 @@ function buildRoster() {
       c.innerHTML = `<div class="por">${ic ? `<img src="${ic.src}" alt="">` : `<span class="ini"></span>`}</div>
         <div class="info"><div class="row1"><span class="nm"></span><span class="kd"></span></div>
         <div class="hpline"><div class="bar"><i></i></div><span class="hp"></span><span class="arm" hidden>${ARMOR_ICON}<b></b></span></div>
-        <div class="row3"><span class="gun"><img alt="" hidden><span class="gn"></span><span class="st"></span></span><span class="cr" hidden title="Credits">${CREDIT_ICON}<b></b></span></div></div>
+        <div class="row3"><span class="gun"><img alt="" hidden><span class="gn"></span><span class="st"></span></span><span class="cr" hidden title="Credits">${CREDIT_ICON}<b></b></span></div>
+        <div class="abil"></div></div>
         <div class="ult" title="Ultimate points">${ultOrb(ULT_COST[p.agent] || 8, ic?.ult)}</div>`;
       if (!ic) c.querySelector(".ini").textContent = p.agent.slice(0, 2);
+      buildAbilities(c.querySelector(".abil"), p, ic);
       c.querySelector(".nm").textContent = p.name;
       c.title = (p.name === p.agent ? p.agent : `${p.name} · ${p.agent}`) + " (click to mark on the timeline)";
       c.classList.toggle("sel", p.id === S.sel);
@@ -155,6 +167,60 @@ function buildRoster() {
     }
   }
   S.feedKey = "";
+}
+
+// Basic and signature abilities under each card: icon, a white pip per charge, and a
+// cooldown sweep with seconds left. Ordered C, Q, E where the icons say which key is which.
+const KEY_ORDER = { C: 0, Q: 1, E: 2 };
+function buildAbilities(el, p, ic) {
+  const slots = abilitySlots(S.replay, p.id).map((s, i) => ({ s, i, art: ic?.abil?.[squash(s.name)] }));
+  slots.sort((a, b) => (KEY_ORDER[a.art?.key] ?? 3 + a.i) - (KEY_ORDER[b.art?.key] ?? 3 + b.i));
+  el.innerHTML = "";
+  el.hidden = !slots.length;
+  for (const { s, i, art } of slots) {
+    const ab = document.createElement("span"); ab.className = "ab"; ab.dataset.i = i;
+    ab.innerHTML = `<span class="ic">${art ? `<img src="${art.src}" alt="">` : `<span class="lt"></span>`}<b class="cdn"></b></span><span class="pips"></span>`;
+    if (!art) ab.querySelector(".lt").textContent = s.name.slice(0, 2);
+    el.appendChild(ab);
+  }
+}
+const TYPE_NAME = {
+  none: "Spent charges stay gone for the round", timer: "Comes back on a timer after use",
+  conditional_timer: "Comes back sooner if picked up or recalled than if destroyed",
+  kill_reset: "Comes back after kills", always_on: "Always available",
+};
+function updateAbilities(c, id, dead) {
+  const el = c.querySelector(".abil");
+  if (!el || el.hidden) return;
+  const st = abilitiesAt(S.replay, id, S.time);
+  const key = st.map(a => `${a.charges}/${a.max}/${a.cooling ? Math.ceil(a.cooling.remaining) : ""}/${a.kills?.have ?? ""}`).join("|") + dead;
+  if (el.dataset.key === key) return;
+  el.dataset.key = key;
+  for (const ab of el.children) {
+    const a = st[+ab.dataset.i];
+    const pips = ab.querySelector(".pips"), max = a.type === "always_on" ? 0 : Math.min(a.max, 8);
+    if (pips.childElementCount !== max) pips.innerHTML = "<i></i>".repeat(max);
+    [...pips.children].forEach((d, j) => d.classList.toggle("on", a.charges != null && j < a.charges));
+    const cool = a.cooling, cdn = ab.querySelector(".cdn");
+    ab.classList.toggle("cool", !!cool);
+    ab.classList.toggle("empty", a.type !== "always_on" && a.charges === 0 && !cool);
+    ab.classList.toggle("unknown", !a.recorded && a.type !== "always_on");
+    if (cool) {
+      const total = Math.max(1, cool.readyAt - cool.start);
+      ab.style.setProperty("--p", `${Math.min(100, (S.time - cool.start) / total * 100).toFixed(1)}%`);
+      cdn.textContent = Math.ceil(cool.remaining);
+    } else cdn.textContent = "";
+    const lines = [`${a.name}${a.guessed ? " (name not confirmed)" : ""}`, TYPE_NAME[a.type] + (a.cd ? `, ${a.cd} s` : "") + (a.note ? ` (${a.note})` : "")];
+    if (a.type === "always_on") lines.push("Ready");
+    else if (!a.recorded) lines.push("Not recorded in this replay");
+    else lines.push(`Charges: ${a.charges} of ${a.max}`);
+    if (a.lastUse != null) lines.push(`Last used ${where(a.lastUse)}`);
+    if (cool) lines.push(cool.cut
+      ? `Cooling down since ${where(cool.start)}; the round ends before it's back (it would be at ${where(cool.readyAt)})`
+      : `Cooling down since ${where(cool.start)}, back at ${where(cool.readyAt)} (${Math.ceil(cool.remaining)} s left)`);
+    if (a.kills) lines.push(`Kills towards a charge: ${a.kills.have} of ${a.kills.need}`);
+    ab.title = lines.join("\n");
+  }
 }
 
 // Move to any moment of the match; the round, its HUD and colours follow.
@@ -186,7 +252,8 @@ function enterRound(r) {
     h.querySelector(".sc").textContent = sc[team];
     for (const c of $(`cards${team}`).children) c.style.setProperty("--c", `var(--${role})`);
   }
-  $("hudRound").textContent = `ROUND ${r.index + 1}`;
+  $("hudRound").textContent = isOvertime(r) ? `OVERTIME · ROUND ${r.index + 1}` : `ROUND ${r.index + 1}`;
+  $("hudRound").title = isOvertime(r) ? "Overtime: sides swap every round, and a team needs two rounds in a row to win" : "";
   $("rcount").innerHTML = `${r.index + 1} <small>/ ${S.replay.rounds.length}</small>`;
   S.feedKey = "";
 }
@@ -207,6 +274,16 @@ function updateUI() {
   tm.textContent = clk.phase === "over" ? "0:00" : fmt(Math.ceil(clk.left));
   tm.className = `timer ${clk.phase}`;
   tm.title = { buy: "Buy phase", combat: "Round time left", spike: "Spike planted: time until it detonates", over: "Round over" }[clk.phase];
+  const ph = $("hudPhase"), phTxt = PHASE_NAME[clk.phase].toUpperCase();
+  if (ph.textContent !== phTxt) { ph.textContent = phTxt; ph.className = `phase ${clk.phase}`; }
+  // Overtime notes: the draw vote during the buy phase after a tied pair, and the result.
+  const ms = matchState(R, r), won = clk.phase === "over" ? matchWinner(R, r) : null;
+  let note = "";
+  if (ms.vote && clk.phase === "buy") note = `Draw vote at ${ms.s.A}–${ms.s.B}: ${ms.vote} vote${ms.vote > 1 ? "s" : ""} needed`;
+  else if (ms.ot && clk.phase === "buy") note = "Overtime: 5,000 credits each, win two in a row";
+  if (won && r.index === R.rounds.length - 1) note = `${won === "A" ? "Left" : "Right"} team wins the match`;
+  const vEl = $("hudNote");
+  if (vEl.textContent !== note) { vEl.textContent = note; vEl.hidden = !note; }
 
   // Cards: only rebuild text when something visible changed.
   const kd = kdAt(R, S.time), cards = document.querySelectorAll(".card");
@@ -216,8 +293,12 @@ function updateUI() {
     const st = stateAt(R, id, S.time), raw = st ? Math.round(st.hp) : 0, hp = dead ? 0 : raw > 0 ? raw : 100;
     const k = kd[id] || { k: 0, d: 0 };
     const pts = ultAt(R, id, S.time), gun = dead ? null : weaponAt(R, id, S.time);
-    const cr = creditsAt(R, id, S.time), as = assistsAt(R, id, S.time), arm = dead ? null : armorAt(R, id, S.time);
+    let cr = creditsAt(R, id, S.time);
+    // Overtime rule when the replay has no credits: everyone starts each round on 5,000.
+    if (cr == null && isOvertime(r) && clk.phase === "buy") cr = OT_CREDITS;
+    const as = assistsAt(R, id, S.time), arm = dead ? null : armorAt(R, id, S.time);
     const key = `${dead}|${hp}|${k.k}|${k.d}|${as}|${pts}|${gun}|${cr}|${arm?.kind}|${arm?.value}`;
+    updateAbilities(c, id, dead);
     if (c.dataset.key === key) continue;
     c.dataset.key = key;
     c.classList.toggle("dead", dead);
@@ -328,7 +409,7 @@ tl.addEventListener("pointermove", e => {
   if (!S.replay) return;
   const t = timeAtX(e.clientX);
   if (tl.dataset.drag) seekTime(t);
-  tip.hidden = false; tip.style.left = pct(t); tip.textContent = where(t);
+  tip.hidden = false; tip.style.left = pct(t); tip.textContent = `${where(t)} · ${PHASE_NAME[phaseAt(t)]}`;
 });
 const endDrag = e => { delete tl.dataset.drag; tl.releasePointerCapture?.(e.pointerId); };
 tl.addEventListener("pointerup", endDrag);

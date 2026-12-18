@@ -24,3 +24,75 @@ export const GUNS = {
   "SniperRifles/Boltsniper": "Operator", "HvyMachineGuns/LMG": "Ares", "HvyMachineGuns/HMG": "Odin",
 };
 export const isSidearm = key => String(key).startsWith("Sidearms/");
+
+// Competitive buy phase length by round number (1-based), used when a replay doesn't
+// record when the buy phase ended: pistol rounds and every overtime round get 45 s.
+export const buySeconds = n => (n === 1 || n === 13 || n >= 25 ? 45 : 30);
+
+// Overtime: from 12-12, sides swap every round and a team needs two rounds in a row.
+// After each tied pair of overtime rounds the players may vote for a draw; the votes
+// needed drop from 6 (at 13-13) to 3 (14-14) and then 1 (15-15 on).
+export const OT_START = 25;
+export const drawVotesNeeded = tied => (tied <= 13 ? 6 : tied === 14 ? 3 : 1);
+export const OT_CREDITS = 5000;
+
+// Basic and signature abilities per agent, in key order C, Q, E as far as known.
+//   max: charges a player can hold; type: how spent charges come back
+//     none              stays spent for the round
+//     timer             comes back cd seconds after it's used
+//     conditional_timer comes back sooner when picked up or recalled (cdShort) than destroyed (cd)
+//     kill_reset        comes back after `kills` kills (or a Soul Orb, for Reyna)
+//     always_on         always ready
+//   cls: part of the replay's class name for that ability. Only set for agents seen in a
+//     real replay; the charges and cooldowns shown always come from the replay itself.
+//   pool: uses another ability's charges (Reyna's Dismiss shares Devour's).
+// Cooldowns are patch 13.11. Checked against the 13.00 notes (initiator signatures 60 s to
+// 50 s, Deadlock GravNet 60 s to 50 s, Gekko reclaim 20 s to 15 s, Veto Interceptor reclaim
+// 30 s to 20 s), 10.04 (Clove Ruse 30 s to 40 s), and timings measured in a 13.11 replay
+// (Recon Bolt 50 s, Dark Cover 40 s, Ruse 40 s, Rendezvous 30 s).
+const A = (name, max = 1, type = "none", more = {}) => ({ name, max, type, ...more });
+export const ABILITIES = {
+  // Duelists
+  Jett: [A("Cloudburst", 2, "none", { cls: "Wushu_4_Smoke" }), A("Updraft", 1, "none", { cls: "Wushu_Q_CycloneBoost" }),
+    A("Tailwind", 1, "kill_reset", { kills: 2, cls: "Wushu_E_Dash" })],
+  // The replay shows Curveball carrying the 2-kill recharge, not Hot Hands.
+  Phoenix: [A("Blaze", 1, "none", { cls: "Phoenix_Q_FireballWall" }), A("Curveball", 2, "kill_reset", { kills: 2, cls: "Phoenix_E_FlareCurve" }),
+    A("Hot Hands", 1, "none", { cls: "Phoenix_4_Molotov" })],
+  Raze: [A("Boom Bot"), A("Blast Pack", 2), A("Paint Shells", 1, "kill_reset", { kills: 2 })],
+  Reyna: [A("Leer", 2, "none", { cls: "Vampire_4_NearsightAoE" }), A("Devour", 2, "kill_reset", { orb: true, cls: "Vampire_Q_Heal" }),
+    A("Dismiss", 2, "kill_reset", { orb: true, pool: "Devour", cls: "Vampire_E_Escape" })],
+  Yoru: [A("Fakeout"), A("Blindside"), A("Gatecrash", 1, "timer", { cd: 40, kills: 2 })],
+  Neon: [A("Fast Lane"), A("Relay Bolt"), A("High Gear", 1, "always_on")],
+  Iso: [A("Contingency"), A("Undercut"), A("Double Tap", 1, "kill_reset", { kills: 1, orb: true })],
+  Waylay: [A("Saturate"), A("Lightspeed"), A("Refract", 1, "kill_reset", { kills: 2 })],
+  Hush: [A("Flow"), A("Flashbulb"), A("Displacement", 1, "kill_reset", { kills: 2 })],
+  // Initiators
+  Sova: [A("Owl Drone", 1, "none", { cls: "Hunter_E_DeployDrone" }), A("Shock Bolt", 2, "none", { cls: "Hunter_4_BoltExplosive" }),
+    A("Recon Bolt", 1, "timer", { cd: 50, cls: "Hunter_Q_RevealBolt" })],
+  Breach: [A("Aftershock"), A("Flashpoint", 2), A("Fault Line", 1, "timer", { cd: 50 })],
+  Skye: [A("Regrowth"), A("Trailblazer"), A("Guiding Light", 2, "timer", { cd: 50 })],
+  "KAY/O": [A("FRAG/ment"), A("FLASH/drive", 2), A("ZERO/POINT", 1, "timer", { cd: 50 })],
+  Fade: [A("Prowler", 2), A("Seize"), A("Haunt", 1, "timer", { cd: 50 })],
+  Gekko: [A("Mosh Pit"), A("Wingman", 1, "conditional_timer", { cd: 15, cdShort: 15, note: "pick up within 20 s" }),
+    A("Dizzy", 1, "conditional_timer", { cd: 15, cdShort: 15, note: "pick up within 20 s" })],
+  Tejo: [A("Stealth Drone"), A("Special Delivery"), A("Guided Salvo", 2)],
+  // Controllers
+  Brimstone: [A("Stim Beacon"), A("Incendiary"), A("Sky Smoke", 3)],
+  Omen: [A("Shrouded Step", 2, "none", { cls: "Wraith_E_ShortTeleport" }), A("Paranoia", 1, "none", { cls: "Wraith_Q_NearsightMissile" }),
+    A("Dark Cover", 2, "timer", { cd: 40, cls: "Wraith_4_Smoke" })],
+  Viper: [A("Snake Bite"), A("Poison Cloud"), A("Toxic Screen")],
+  Astra: [A("Gravity Well"), A("Nova Pulse"), A("Nebula", 2, "conditional_timer", { cd: 25, cdShort: 15, note: "15 s after Dissipate" })],
+  Harbor: [A("Storm Surge"), A("High Tide"), A("Cove", 1, "timer", { cd: 40 })],
+  Clove: [A("Pick-me-up", 1, "none", { cls: "Smonk_BFArmor" }), A("Meddle", 1, "none", { cls: "Smonk_DebuffKnife" }),
+    A("Ruse", 2, "timer", { cd: 40, cls: "Smonk_E_MapTargetSmoke" })],
+  Miks: [A("M-pulse", 2), A("Harmonize"), A("Waveform", 2)],
+  // Sentinels
+  Sage: [A("Barrier Orb"), A("Slow Orb", 2), A("Healing Orb", 1, "timer", { cd: 45 })],
+  Cypher: [A("Trapwire", 2), A("Cyber Cage", 2), A("Spycam", 1, "conditional_timer", { cd: 45, cdShort: 15 })],
+  Killjoy: [A("Nanoswarm", 2), A("Alarmbot"), A("Turret", 1, "conditional_timer", { cd: 45, cdShort: 20 })],
+  Chamber: [A("Trademark", 1, "none", { cls: "Deadeye_4_Trap" }), A("Headhunter", 8, "none", { cls: "Deadeye_Q_Pistol" }),
+    A("Rendezvous", 1, "timer", { cd: 30, cls: "Deadeye_E_Teleporter" })],
+  Deadlock: [A("Barrier Mesh"), A("Sonic Sensor", 2), A("GravNet", 1, "timer", { cd: 50 })],
+  Vyse: [A("Razorvine", 2), A("Shear"), A("Arc Rose", 1, "conditional_timer", { cd: 45, cdShort: 20 })],
+  Veto: [A("Crosscut", 2), A("Chokehold"), A("Interceptor", 1, "conditional_timer", { cd: 45, cdShort: 20 })],
+};

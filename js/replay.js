@@ -16,8 +16,9 @@
 //   armor?: { [playerId]: [[t, "light"|"heavy"|"regen"|null, value]] }
 //   credits?: { [playerId]: { t: [...], n: [...] } }
 //   assists?: { [playerId]: { t: [...], n: [...] } }       // running total
+//   abilities?: { [playerId]: { [abilityClass]: { res: { t, n }, cd: [[start, end|null]] } } }
 // }
-import { isSidearm, ULT_COST } from "./agents-data.js?v=20261218b";
+import { isSidearm, ULT_COST, ABILITIES, buySeconds, OT_START, drawVotesNeeded } from "./agents-data.js?v=20261218c";
 
 export function normalize(raw) {
   if (!raw || raw.version !== 1) throw new Error("Unsupported replay data (expected version 1).");
@@ -30,7 +31,7 @@ export function normalize(raw) {
   r.events.sort((a, b) => a.t - b.t);
   r.rounds.sort((a, b) => a.index - b.index);
   r.duration = Math.max(...r.rounds.map(x => x.end));
-  r.vitals ||= {}; r.ult ||= {}; r.loadout ||= {}; r.inv ||= {}; r.armor ||= {}; r.credits ||= {}; r.assists ||= {};
+  r.vitals ||= {}; r.ult ||= {}; r.loadout ||= {}; r.inv ||= {}; r.armor ||= {}; r.credits ||= {}; r.assists ||= {}; r.abilities ||= {};
   r.hasHp = Object.keys(r.vitals).length > 0 || Object.values(r.tracks).some(tr => tr.hp.length > 0);
   return r;
 }
@@ -155,6 +156,29 @@ export function kdAt(replay, time) {
   return out;
 }
 
+// When a round's buy phase ends: as recorded, or else the competitive length for that round.
+export function buyEnd(round) {
+  return round.combat ?? Math.min(round.end, round.start + buySeconds(round.index + 1));
+}
+export const isOvertime = round => !!round && round.index + 1 >= OT_START;
+
+// Score before a round and what the overtime rules say then: overtime starts at 12-12,
+// a team then needs two rounds in a row, and before every second overtime round
+// (13-13, 14-14, ...) the players may vote for a draw.
+export function matchState(replay, round) {
+  const s = score(replay, round.index), n = round.index + 1;
+  const ot = n >= OT_START;
+  const vote = ot && (n - OT_START) % 2 === 0 && n > OT_START && s.A === s.B ? drawVotesNeeded(s.A) : null;
+  return { s, ot, otRound: ot ? n - OT_START + 1 : 0, vote };
+}
+// Who won the match by the end of `round` (inclusive): first to 13, or two clear in overtime.
+export function matchWinner(replay, round) {
+  const s = score(replay, round.index + 1);
+  const hi = Math.max(s.A, s.B), lead = Math.abs(s.A - s.B);
+  if (hi >= 13 && (s.A + s.B <= 24 ? true : lead >= 2) && lead >= 1) return s.A > s.B ? "A" : "B";
+  return null;
+}
+
 // Valorant round clock: buy phase counts down to combat, then 1:40, or 0:45 once the spike is down.
 export function roundClock(replay, round, time) {
   const evs = eventsIn(replay, round.start, Math.min(time, round.end));
@@ -162,8 +186,9 @@ export function roundClock(replay, round, time) {
   const done = evs.find(e => e.type === "defuse" || e.type === "detonate") || (round.over != null && time >= round.over);
   if (plant && !done) return { phase: "spike", left: Math.max(0, 45 - (time - plant.t)) };
   if (done || (round.over != null && time >= round.over)) return { phase: "over", left: 0 };
-  if (round.combat != null && time < round.combat) return { phase: "buy", left: round.combat - time };
-  const c = round.combat ?? round.start;
+  const be = buyEnd(round);
+  if (time < be) return { phase: "buy", left: be - time };
+  const c = be;
   return { phase: "combat", left: Math.max(0, 100 - (time - c)) };
 }
 
@@ -228,4 +253,82 @@ export function weaponAt(replay, id, time) {
     if (isSidearm(key)) side = key; else primary = key;
   }
   return primary || side;
+}
+
+// --- Abilities ---------------------------------------------------------------------
+// Each player's three basic and signature abilities, joined to what the replay recorded
+// for them. Agents whose replay class names are known match exactly; for the rest a
+// recorded ability is paired by name, then by its charge count, and is marked unsure.
+const squash = x => String(x).toLowerCase().replace(/[^a-z]/g, "");
+const prettyClass = k => String(k).replace(/^Ability_/, "").split("_")
+  .filter(w => w.length > 1 && !/^(production|signature|v\d)$/i.test(w)).slice(1).join(" ") || k;
+export function abilitySlots(replay, id) {
+  const cache = replay._abSlots ??= {};
+  if (cache[id]) return cache[id];
+  const p = replay.byId[id], ref = ABILITIES[p?.agent] || [], data = replay.abilities[id] || {};
+  const keys = Object.keys(data), used = new Set();
+  const take = (slot, k, guessed) => { slot.cls = k; slot.data = data[k]; slot.guessed = guessed; used.add(k); };
+  const slots = ref.map(r => ({ ...r, hint: r.cls || null, cls: null, data: null, guessed: false }));
+  for (const s of slots) {
+    const k = keys.find(k => !used.has(k) && (k === s.name || (s.hint && k.includes(s.hint))));
+    if (k) take(s, k, false);
+  }
+  const maxOf = k => Math.max(0, ...data[k].res.n);
+  for (const s of slots) { // by name
+    if (s.data) continue;
+    const k = keys.find(k => !used.has(k) && squash(prettyClass(k)).length > 3 &&
+      (squash(prettyClass(k)).includes(squash(s.name)) || squash(s.name).includes(squash(prettyClass(k)))));
+    if (k) take(s, k, true);
+  }
+  for (const s of slots) { // by charge count, when only one recorded ability fits
+    if (s.data) continue;
+    const fit = keys.filter(k => !used.has(k) && maxOf(k) === s.max);
+    if (fit.length === 1 && slots.filter(o => !o.data && o.max === s.max).length === 1) take(s, fit[0], true);
+  }
+  for (const k of keys) if (!used.has(k)) { // anything left: shown under the class's own name
+    const spare = slots.find(s => !s.data && !s.pool);
+    if (spare) take(spare, k, true);
+    else slots.push({ name: prettyClass(k), max: maxOf(k) || 1, type: data[k].cd.length ? "timer" : "none", cls: k, data: data[k], guessed: true });
+  }
+  for (const s of slots) if (s.pool) s.poolSlot = slots.find(o => o.name === s.pool) || null;
+  return (cache[id] = slots);
+}
+
+// Every ability's state at `time`, worked out from the recorded data alone so scrubbing
+// either way gives the same answer:
+//   charges/max, cooling: { start, readyAt, remaining, cut } while a cooldown runs
+//   (cut: the round ended before it finished, readyAt then is when it would have been),
+//   kills: { have, need } towards a kill recharge once a charge is spent.
+export function abilitiesAt(replay, id, time) {
+  const round = roundAt(replay, time);
+  const ownKills = (t0) => replay.events.filter(e => e.type === "kill" && e.killer === id && e.t > t0 && e.t <= time &&
+    replay.byId[e.victim]?.team !== replay.byId[id]?.team).length;
+  return abilitySlots(replay, id).map(s => {
+    const src = s.poolSlot?.data || s.data;
+    const out = { name: s.name, type: s.type, cd: s.cd || 0, note: s.note || "", guessed: s.guessed, recorded: !!src,
+      charges: null, max: s.max, cooling: null, kills: null, lastUse: null };
+    if (!src) return out;
+    const { t, n } = src.res;
+    const i = idx(t, time);
+    out.charges = i < 0 ? 0 : n[i];
+    out.max = Math.max(s.max, out.charges);
+    // Last use this round: where the count last went down.
+    for (let j = i; j > 0 && t[j] >= round.start; j--) if (n[j] < n[j - 1]) { out.lastUse = t[j]; break; }
+    for (const [a, b] of (s.poolSlot ? [] : s.data.cd)) {
+      if (a > time || a < round.start - 0.5) continue;
+      const end = b ?? round.end, roundOver = Math.abs(end - round.end) < 0.6;
+      if (time >= end) continue;
+      // With charges queued (two smokes used), each comes back cd seconds after the last.
+      let base = a;
+      for (let j = idx(t, a) + 1; j < t.length && t[j] <= time; j++) if (n[j] > n[j - 1]) base = t[j];
+      let next = s.cd ? base + s.cd : end, cut = false;
+      if (next > end + 0.3) { if (roundOver) cut = true; else next = end; }
+      if (next < time) next = end;
+      out.cooling = { start: base, readyAt: next, remaining: Math.max(0, next - time), cut, until: end };
+      break;
+    }
+    if (s.type === "kill_reset" && s.kills && out.lastUse != null && out.charges < out.max)
+      out.kills = { have: Math.min(s.kills, ownKills(out.lastUse)), need: s.kills };
+    return out;
+  });
 }

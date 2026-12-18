@@ -34,6 +34,8 @@ export async function findMap(key) {
   };
 }
 
+export const squash = x => String(x || "").toLowerCase().replace(/[^a-z]/g, "");
+
 export async function agentIcons(names) {
   agentsP ??= getJSON(`${API}/agents?isPlayableCharacter=true`).catch(() => []);
   const agents = await agentsP;
@@ -43,7 +45,10 @@ export async function agentIcons(names) {
     if (a?.displayIconSmall) {
       const img = await loadImage(a.displayIconSmall);
       const ultIcon = (a.abilities || []).find(x => x.slot === "Ultimate")?.displayIcon || null;
-      if (img) out[n] = { img, src: a.displayIconSmall, ult: ultIcon };
+      // Basic and signature abilities by name, with their key (Grenade = C, Ability1 = Q, Ability2 = E).
+      const KEY = { Grenade: "C", Ability1: "Q", Ability2: "E" }, abil = {};
+      for (const x of a.abilities || []) if (KEY[x.slot]) abil[squash(x.displayName)] = { src: x.displayIcon, key: KEY[x.slot], name: x.displayName };
+      if (img) out[n] = { img, src: a.displayIconSmall, ult: ultIcon, abil };
     }
   }));
   return out;

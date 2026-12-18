@@ -26,6 +26,24 @@ pub fn inspect(bytes: &[u8]) -> Result<String, JsValue> {
     Ok(meta_json(&meta).to_string())
 }
 
+/// Short class name for an agent's basic or signature ability, e.g.
+/// "Ability_Wraith_4_Smoke"; None for ults, passives and anything else.
+fn ability_name(cp: &str) -> Option<String> {
+    if !cp.contains("/Characters/") {
+        return None;
+    }
+    let last = cp.rsplit('/').next()?;
+    let name = last.split('.').next()?;
+    if !name.starts_with("Ability_") {
+        return None;
+    }
+    let skip = ["_X_", "Passive", "PostDeath", "Drone_Abilities"];
+    if skip.iter().any(|s| name.contains(s)) {
+        return None;
+    }
+    Some(name.to_string())
+}
+
 fn meta_json(meta: &vrfkit::Preamble) -> Value {
     let h = &meta.header;
     json!({
@@ -74,6 +92,12 @@ pub fn extract(bytes: &[u8]) -> Result<String, String> {
     let mut armor_break: Vec<[u32; 2]> = Vec::new(); // [t, armour]
     let mut armor_life: Vec<[i64; 3]> = Vec::new(); // [t, armour, value * 10] (regen shield)
     let mut closed: Vec<[u32; 2]> = Vec::new(); // [t, gun or armour actor]
+    // Agent abilities (not ults): class per actor, who holds it, charges left,
+    // and when its cooldown runs.
+    let mut ab_classes: BTreeMap<u32, String> = BTreeMap::new();
+    let mut ab_own: Vec<[u32; 3]> = Vec::new(); // [t, ability, owner pawn]
+    let mut ab_res: Vec<[u32; 3]> = Vec::new(); // [t, ability, charges]
+    let mut ab_cd: Vec<[u32; 3]> = Vec::new(); // [t, ability, 1 on / 0 off]
 
     let summary = ReplayReader::new().read(bytes, |event| -> Result<(), String> {
         match event {
@@ -98,6 +122,9 @@ pub fn extract(bytes: &[u8]) -> Result<String, String> {
                         };
                         if let Some(k) = kind {
                             armor_kinds.insert(a.actor_net_guid, k);
+                        }
+                        if let Some(name) = ability_name(cp) {
+                            ab_classes.insert(a.actor_net_guid, name);
                         }
                     }
                     if a.event == "close"
@@ -129,7 +156,19 @@ pub fn extract(bytes: &[u8]) -> Result<String, String> {
                                     gun_own.push([f.time_ms, g, v.max(0) as u32]);
                                 } else if armor_kinds.contains_key(&g) {
                                     armor_own.push([f.time_ms, g, v.max(0) as u32]);
+                                } else if ab_classes.contains_key(&g) {
+                                    ab_own.push([f.time_ms, g, v.max(0) as u32]);
                                 }
+                            }
+                        }
+                        Some("AuthResourceAmount") if ab_classes.contains_key(&f.actor_net_guid) => {
+                            if let Some(v) = f.value_i64 {
+                                ab_res.push([f.time_ms, f.actor_net_guid, v.max(0) as u32]);
+                            }
+                        }
+                        Some("CooldownActive") if ab_classes.contains_key(&f.actor_net_guid) => {
+                            if let Some(b) = f.value_bool {
+                                ab_cd.push([f.time_ms, f.actor_net_guid, u32::from(b)]);
                             }
                         }
                         Some("Money") => {
@@ -281,7 +320,18 @@ pub fn extract(bytes: &[u8]) -> Result<String, String> {
     equips.retain(|e| guns.contains_key(&e[2].to_string()));
     let armor: BTreeMap<String, &str> = armor_kinds.into_iter().map(|(k, v)| (k.to_string(), v)).collect();
 
+    let held_ab: std::collections::BTreeSet<u32> = ab_own.iter().map(|e| e[1]).collect();
+    let abilities: BTreeMap<String, String> = ab_classes
+        .into_iter()
+        .filter(|(k, _)| held_ab.contains(k))
+        .map(|(k, v)| (k.to_string(), v))
+        .collect();
+
     Ok(json!({
+        "abilities": abilities,
+        "abOwn": ab_own,
+        "abRes": ab_res,
+        "abCd": ab_cd,
         "guns": guns,
         "equips": equips,
         "ult": ult,

@@ -1,4 +1,4 @@
-import { isSidearm } from "./agents-data.js?v=20261218b";
+import { isSidearm } from "./agents-data.js?v=20261218c";
 // Turns the WASM parser's raw extraction (wasm/src/lib.rs) into replay schema v1.
 // Pure functions only, so it runs in the worker and in Node tests alike.
 
@@ -308,6 +308,34 @@ export function buildReplay(raw, opts = {}) {
   };
   const credits = series(raw.money), assists = series(raw.assists);
 
+  // --- Abilities: each ability actor names the body holding it (briefly 0 at round
+  // changes), its charges left, and when its cooldown is running.
+  const abClass = raw.abilities || {};
+  const abSteps = [];
+  for (const [t, a, o] of raw.abOwn || []) abSteps.push([t, 0, a, o]);
+  for (const [t, a, n] of raw.abRes || []) abSteps.push([t, 1, a, n]);
+  for (const [t, a, on] of raw.abCd || []) abSteps.push([t, 2, a, on]);
+  abSteps.sort((x, y) => x[0] - y[0] || x[1] - y[1]);
+  const abOwner = new Map(); // ability actor -> pid
+  const abilities = {}; // pid -> class -> { res: {t, n}, cd: [[start, end]] }
+  for (const [t, kind, a, v] of abSteps) {
+    if (kind === 0) { const who = ownerPid(v); if (who) abOwner.set(a, who); continue; }
+    const who = abOwner.get(a), cls = abClass[a];
+    if (!who || !cls) continue;
+    const slot = (abilities[who] ??= {})[cls] ??= { res: { t: [], n: [] }, cd: [] };
+    if (kind === 1) {
+      const u = slot.res, last = u.n.length - 1;
+      if (last >= 0 && u.t[last] === t / 1000) u.n[last] = v;
+      else if (last < 0 || u.n[last] !== v) { u.t.push(t / 1000); u.n.push(v); }
+    } else if (v) {
+      const open = slot.cd[slot.cd.length - 1];
+      if (!open || open[1] != null) slot.cd.push([t / 1000, null]);
+    } else {
+      const open = slot.cd[slot.cd.length - 1];
+      if (open && open[1] == null) open[1] = t / 1000;
+    }
+  }
+
   const mapName = String(meta.map || "").split("/").pop() || "Unknown map";
   return {
     version: 1, source: "vrf",
@@ -315,6 +343,6 @@ export function buildReplay(raw, opts = {}) {
     map: { name: mapName, coord: "game", mapUrl: meta.map },
     teams: { A: { name: "Left team" }, B: { name: "Right team" } },
     players, rounds, tracks, events, utility: [],
-    vitals, ult, loadout, inv, armor, credits, assists,
+    vitals, ult, loadout, inv, armor, credits, assists, abilities,
   };
 }
