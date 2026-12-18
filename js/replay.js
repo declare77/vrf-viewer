@@ -18,7 +18,7 @@
 //   assists?: { [playerId]: { t: [...], n: [...] } }       // running total
 //   abilities?: { [playerId]: { [abilityClass]: { res: { t, n }, cd: [[start, end|null]] } } }
 // }
-import { isSidearm, ULT_COST, ABILITIES, buySeconds, OT_START, drawVotesNeeded } from "./agents-data.js?v=20261218l";
+import { isSidearm, ULT_COST, ABILITIES, buySeconds, OT_START, drawVotesNeeded } from "./agents-data.js?v=20261218m";
 
 export function normalize(raw) {
   if (!raw || raw.version !== 1) throw new Error("Unsupported replay data (expected version 1).");
@@ -348,7 +348,7 @@ export function abilitiesAt(replay, id, time) {
 const PLACED_STYLE = [
   [/SmokeScreen/, { kind: "viperwall", r: 6000 }], // Viper's Toxic Screen: up to 60 m long
   [/SonarPing/, { kind: "pulse", r: 3000 }],
-  [/SonarBolt/, { kind: "scan", r: 3000 }],
+  [/SonarBolt/, { kind: "recon", r: 3000 }], // Sova's Recon Bolt: reveals within 30 m, two scans
   [/RevealDart/, { kind: "scan", r: 600 }],
   [/Explosion|Burst/, { kind: "burst", r: 400 }],
   [/Smoke/, { kind: "smoke", r: 410 }],
@@ -406,7 +406,7 @@ export function placedArt(replay, p) {
   let a = name && agent ? ART.find(e => sqz(e.agent) === agent && sqz(e.name) === name) : null;
   a ??= ART.find(e => e.code && new RegExp(`^(${e.code})$`).test(p.code) && e.re.test(p.cls) && (!agent || sqz(e.agent) === agent));
   a ??= ART.find(e => !e.code && e.re.test(p.cls));
-  return (p._art = a ? { ...a, src: `img/abil/${a.img}.png?v=20261218l` } : null);
+  return (p._art = a ? { ...a, src: `img/abil/${a.img}.png?v=20261218m` } : null);
 }
 // Sage's wall comes as one object per segment: the segments laid together, in order along the wall.
 export function wallGroup(replay, p) {

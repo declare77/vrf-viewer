@@ -1,4 +1,4 @@
-import { ABILITIES } from "./agents-data.js?v=20261218l";
+import { ABILITIES } from "./agents-data.js?v=20261218m";
 // Deterministic sample match on a made-up arena, in minimap (uv) space.
 // Lets the player be built and tested before the .vrf parser runs in the browser.
 
@@ -84,6 +84,7 @@ export function sampleMatch() {
       for (let i = 0; i < 4; i++) pl("p10", "Thorne", "GameObject_Thorne_E_Wall_Segment_Fortifying", "Barrier Orb", BUY + 5, BUY + 45,
         site[0] + side * 0.11 + (i - 1.5) * (260 / 8000) * 0, site[1] + 0.02 + (i - 1.5) * (260 / 8000));
       pl("p6", "Vampire", "GameObject_Vampire_4_NearsightAOE_Source", "Leer", BUY + 15, BUY + 17, site[0] + 0.02, site[1] + 0.16);
+      pl("p3", "Hunter", "GameObject_Hunter_Q_SonarBolt", "Recon Bolt", BUY + 10, BUY + 14.2, site[0] + side * 0.04, site[1] - 0.03);
     } else { // Viper and Reyna attack after the swap
       pl("p7", "Pandemic", "GameObject_Pandemic_4_SmokeGrenade", "Poison Cloud", BUY + 12, BUY + 40, site[0] + 0.06, site[1] - 0.04);
       pl("p2", "Wraith", "Zone_Wraith_4_Smoke", "Dark Cover", BUY + 4, BUY + 19, sc.site === "A" ? 0.33 : 0.67, 0.30);

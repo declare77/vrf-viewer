@@ -1,5 +1,5 @@
-import { stateAt, trail, isDead, eventsIn, roleColor, placedAt, placedStyle, placedHealth, placedAbility, placedArt, wallGroup, wallRuns, WALL_GAP } from "./replay.js?v=20261218l";
-import { ARENA } from "./sample.js?v=20261218l";
+import { stateAt, trail, isDead, eventsIn, roleColor, placedAt, placedStyle, placedHealth, placedAbility, placedArt, wallGroup, wallRuns, WALL_GAP } from "./replay.js?v=20261218m";
+import { ARENA } from "./sample.js?v=20261218m";
 
 export function makeRenderer(canvas) {
   const ctx = canvas.getContext("2d");
@@ -137,6 +137,18 @@ export function makeRenderer(canvas) {
           if (!art.eye) { ctx.strokeStyle = col; ctx.lineWidth = 0.0025 * S; ctx.beginPath(); ctx.arc(x, y, r, 0, 7); ctx.stroke(); }
         } else {
           ctx.fillStyle = "#c9d2dcb8"; ctx.beginPath(); ctx.arc(x, y, r, 0, 7); ctx.fill();
+        }
+        continue;
+      }
+      if (st.kind === "recon") {
+        // Sova's Recon Bolt, drawn like Haunt: its 30 m reveal range as a dashed ring while the
+        // bolt is out, and a plain blue dot where it landed.
+        if (pass === 0) {
+          ctx.strokeStyle = col + "99"; ctx.lineWidth = 0.0025 * S; ctx.setLineDash([0.008 * S, 0.006 * S]);
+          ctx.beginPath(); ctx.arc(x, y, unit(p.x, p.y, st.r), 0, 7); ctx.stroke(); ctx.setLineDash([]);
+        } else {
+          const d = 0.006 * S; ctx.fillStyle = "#3da5ff"; ctx.strokeStyle = "#0b1a2a"; ctx.lineWidth = 0.0015 * S;
+          ctx.beginPath(); ctx.arc(x, y, d, 0, 7); ctx.fill(); ctx.stroke();
         }
         continue;
       }

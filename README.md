@@ -91,4 +91,5 @@ Every script, the stylesheet and the WebAssembly file are loaded with a `?v=` ta
 `js/*.js` whenever files change, so browsers never mix a cached old file with new ones.
 
 - **Ability pictures**: smokes, fire areas, Leer, Haunt and Sage's wall are drawn with their own pictures, at their real in-game size (sizes come from wikis and community measurements, not the replay).
+- **Sova's Recon Bolt**: a dashed ring for its 30 m reveal range (from the game wiki) while the bolt is out, with a blue dot where it landed, the way Fade's Haunt shows.
 - **Viper's wall**: drawn as a straight green line through the points the replay records along it, or 60 m from where she cast it if a replay has no points.
