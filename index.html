@@ -20,28 +20,37 @@
   </div>
 </header>
 
+<section class="hud" id="hud">
+  <div class="hteam" id="hudA">
+    <span class="emblem"></span><span class="role"></span><span class="sc"></span>
+  </div>
+  <div class="hmid">
+    <div class="rnd" id="hudRound">ROUND 1</div>
+    <div class="timer" id="hudTimer">1:40</div>
+  </div>
+  <div class="hteam right" id="hudB">
+    <span class="emblem"></span><span class="role"></span><span class="sc"></span>
+  </div>
+</section>
+
 <main class="layout">
+  <aside class="cards" id="cardsA"></aside>
   <section class="stage" id="stage">
     <canvas id="map"></canvas>
+    <ol class="feed" id="feed"></ol>
     <div class="drop" id="drop">Drop a .vrf here</div>
     <div class="toast" id="toast" hidden></div>
   </section>
-
-  <aside class="side">
-    <div class="score" id="score"></div>
-    <div class="roster" id="roster"></div>
-    <h3>Kill feed</h3>
-    <ol class="feed" id="feed"></ol>
-  </aside>
+  <aside class="cards right" id="cardsB"></aside>
 </main>
 
 <footer class="controls">
   <div class="rounds" id="rounds"></div>
   <div class="transport">
-    <button class="btn icon" id="prevRound" title="Previous round (←)">⏮</button>
+    <button class="btn icon" id="prevRound" title="Previous round ([)">⏮</button>
     <button class="btn icon play" id="play" title="Play / pause (space)">▶</button>
-    <button class="btn icon" id="nextRound" title="Next round (→)">⏭</button>
-    <span class="clock" id="clock">0:00</span>
+    <button class="btn icon" id="nextRound" title="Next round (])">⏭</button>
+    <span class="clock" id="clock" title="Time since the round started">0:00</span>
     <div class="scrub">
       <input type="range" id="scrub" min="0" max="1000" value="0">
       <div class="marks" id="marks"></div>

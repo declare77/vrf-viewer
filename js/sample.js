@@ -36,8 +36,9 @@ const ROSTER = [
 const SCRIPT = [
   { site: "A", atk: "A", kills: [[22, "A"], [25, "B"], [27, "A"], [34, "A"], [40, "A"]] },
   { site: "B", atk: "A", kills: [[20, "B"], [24, "B"], [31, "A"], [36, "B"], [44, "B"], [47, "B"]] },
-  { site: "A", atk: "A", kills: [[19, "A"], [23, "A"], [29, "B"], [38, "A"]], defuse: true },
-  { site: "B", atk: "A", kills: [[21, "A"], [26, "A"], [28, "A"], [33, "B"], [41, "A"], [45, "A"]] },
+  // Sides swap here, as at half time.
+  { site: "A", atk: "B", kills: [[19, "B"], [23, "B"], [29, "A"], [38, "B"]], defuse: true },
+  { site: "B", atk: "B", kills: [[21, "B"], [26, "B"], [28, "B"], [33, "A"], [41, "B"], [45, "B"]] },
 ];
 
 export function sampleMatch() {
@@ -142,14 +143,14 @@ export function sampleMatch() {
       if (end && t >= end) break;
       if (tr > 110) { end = t; break; }
     }
-    rounds.push({ index: ri, start: +start.toFixed(2), end: +end.toFixed(2), attackers: atk, winner, site: sc.site });
+    rounds.push({ index: ri, start: +start.toFixed(2), end: +end.toFixed(2), combat: +(start + BUY).toFixed(2), attackers: atk, winner, site: sc.site });
     clock = end + 0.5;
   });
 
   return {
     version: 1, source: "sample",
     map: { name: "Demo arena", coord: "uv" },
-    teams: { A: { name: "Attackers" }, B: { name: "Defenders" } },
+    teams: { A: { name: "Left team" }, B: { name: "Right team" } },
     players, rounds, tracks, events, utility,
   };
 }

@@ -1,4 +1,4 @@
-import { normalize, roundAt, eventsIn, isDead, stateAt, score } from "./replay.js";
+import { normalize, eventsIn, isDead, stateAt, score, roleOf, kdAt, roundClock } from "./replay.js";
 import { sampleMatch } from "./sample.js";
 import { makeRenderer } from "./render.js";
 import { findMap, agentIcons, agentDisplayNames } from "./assets.js";
@@ -8,6 +8,12 @@ const $ = id => document.getElementById(id);
 const canvas = $("map"), renderer = makeRenderer(canvas);
 const S = { replay: null, view: {}, time: 0, playing: false, speed: 1, round: null, last: 0, feedKey: "" };
 const opts = { trails: true, names: false, cones: true };
+// Sword for attack, shield for defense, in place of team logos.
+const ICON = {
+  atk: `<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M21.5 2.5 14 3.6 5.9 11.7l6.4 6.4L20.4 10z"/><path d="M3.4 13.1l1.4-1.4 7.5 7.5-1.4 1.4z"/><path d="M6.3 16.4l1.4 1.4-3.6 3.6a1 1 0 0 1-1.4-1.4z"/></svg>`,
+  def: `<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 2 20 5v6.2c0 5-3.4 9.4-8 10.8-4.6-1.4-8-5.8-8-10.8V5z"/><path d="M12 4.2v15.6c3.4-1.3 6-4.8 6-8.6V6.4z" fill="#0008"/></svg>`,
+};
+const ROLE_NAME = { atk: "Attack", def: "Defense" };
 const fmt = s => { s = Math.max(0, s); return `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, "0")}`; };
 
 function toast(msg, ms = 6000) {
@@ -49,29 +55,36 @@ async function load(raw) {
 function buildRounds() {
   const el = $("rounds"); el.innerHTML = "";
   S.replay.rounds.forEach((r, i) => {
+    const prev = S.replay.rounds[i - 1];
+    if (prev && prev.attackers !== r.attackers) { const h = document.createElement("span"); h.className = "half"; h.title = "Sides swap"; el.appendChild(h); }
     const b = document.createElement("button");
-    b.textContent = r.index + 1; b.className = `w-${r.winner || ""}`;
-    b.title = `Round ${r.index + 1}` + (r.winner ? ` · won by ${S.replay.teams[r.winner].name}` : "");
+    const wr = r.winner ? roleOf(r, r.winner) : "";
+    b.textContent = r.index + 1; b.className = `w-${wr}`;
+    b.title = `Round ${r.index + 1}` + (r.winner ? ` · ${ROLE_NAME[wr].toLowerCase()} won (${r.winner === "A" ? "left" : "right"} team)` : "");
     b.onclick = () => seekRound(i);
     el.appendChild(b);
   });
 }
 
+// One card per player, left team on the left of the map, right team on the right.
 function buildRoster() {
   if (!S.replay) return;
-  const el = $("roster"); el.innerHTML = "";
   for (const team of ["A", "B"]) {
-    const d = document.createElement("div"); d.className = "team";
+    const el = $(`cards${team}`); el.innerHTML = "";
     for (const p of S.replay.players.filter(p => p.team === team)) {
-      const row = document.createElement("div"); row.className = "prow"; row.dataset.id = p.id;
+      const c = document.createElement("div"); c.className = "card"; c.dataset.id = p.id;
       const ic = S.view.icons?.[p.agent];
-      row.innerHTML = (ic ? `<img src="${ic.src}" alt="">` : `<span class="ini">${p.agent.slice(0, 2)}</span>`) +
-        `<span class="nm"></span><span class="num"></span><div class="hp"><i style="background:var(--${team === "A" ? "atk" : "def"})"></i></div>`;
-      row.querySelector(".nm").textContent = `${p.name} · ${p.agent}`;
-      d.appendChild(row);
+      c.innerHTML = `<div class="por">${ic ? `<img src="${ic.src}" alt="">` : `<span class="ini"></span>`}</div>
+        <div class="info"><div class="row1"><span class="nm"></span><span class="kd"></span></div>
+        <div class="bar"><i></i></div><div class="row2"><span class="hp"></span><span class="st"></span></div></div>`;
+      if (!ic) c.querySelector(".ini").textContent = p.agent.slice(0, 2);
+      c.querySelector(".nm").textContent = p.name;
+      c.title = p.name === p.agent ? p.agent : `${p.name} · ${p.agent}`;
+      if (S.round) c.style.setProperty("--c", `var(--${roleOf(S.round, team)})`);
+      el.appendChild(c);
     }
-    el.appendChild(d);
   }
+  S.feedKey = "";
 }
 
 function seekRound(i) {
@@ -86,39 +99,77 @@ function seekRound(i) {
     m.style.left = `${(e.t - S.round.start) / len * 100}%`; marks.appendChild(m);
   }
   const sc = score(S.replay, S.round.index);
-  $("score").innerHTML = `<span class="a">${sc.A}</span><span style="color:var(--muted);font-size:13px;align-self:center">Round ${S.round.index + 1}</span><span class="b">${sc.B}</span>`;
+  for (const team of ["A", "B"]) {
+    const role = roleOf(S.round, team), h = $(`hud${team}`);
+    h.style.setProperty("--c", `var(--${role})`);
+    h.querySelector(".emblem").innerHTML = ICON[role];
+    h.querySelector(".role").textContent = ROLE_NAME[role];
+    h.querySelector(".sc").textContent = sc[team];
+    for (const c of $(`cards${team}`).children) c.style.setProperty("--c", `var(--${role})`);
+  }
+  $("hudRound").textContent = `ROUND ${S.round.index + 1}`;
   S.feedKey = "";
 }
 
 function updateUI() {
-  const r = S.round, len = r.end - r.start;
+  const r = S.round, len = r.end - r.start, R = S.replay;
   $("scrub").value = Math.round((S.time - r.start) / len * 1000);
   $("clock").textContent = fmt(S.time - r.start);
   $("play").textContent = S.playing ? "❚❚" : "▶";
-  for (const row of $("roster").children ? $("roster").querySelectorAll(".prow") : []) {
-    const id = row.dataset.id, dead = isDead(S.replay, id, r, S.time);
-    const st = stateAt(S.replay, id, S.time), hp = dead ? 0 : st ? st.hp : 0;
-    row.classList.toggle("dead", dead);
-    row.querySelector(".num").textContent = dead ? "✕" : hp;
-    row.querySelector(".hp i").style.width = hp + "%";
+
+  const clk = roundClock(R, r, S.time), tm = $("hudTimer");
+  tm.textContent = clk.phase === "over" ? "0:00" : fmt(Math.ceil(clk.left));
+  tm.className = `timer ${clk.phase}`;
+  tm.title = { buy: "Buy phase", combat: "Round time left", spike: "Spike planted: time until it detonates", over: "Round over" }[clk.phase];
+
+  // Cards: only rebuild text when something visible changed.
+  const kd = kdAt(R, S.time), cards = document.querySelectorAll(".card");
+  for (const c of cards) {
+    const id = c.dataset.id, dead = isDead(R, id, r, S.time);
+    const st = stateAt(R, id, S.time), hp = dead ? 0 : st ? Math.round(st.hp) : 0;
+    const k = kd[id] || { k: 0, d: 0 };
+    const key = `${dead}|${hp}|${k.k}|${k.d}`;
+    if (c.dataset.key === key) continue;
+    c.dataset.key = key;
+    c.classList.toggle("dead", dead);
+    c.querySelector(".kd").innerHTML = `${k.k} <small>/</small> ${k.d}`;
+    c.querySelector(".bar i").style.width = (R.hasHp ? hp : dead ? 0 : 100) + "%";
+    c.querySelector(".hp").textContent = dead ? "Dead" : R.hasHp ? hp : "Alive";
+    let killer = "";
+    if (dead) {
+      const e = R.events.find(e => e.type === "kill" && e.victim === id && e.t >= r.start && e.t <= S.time);
+      killer = e && R.byId[e.killer] ? `by ${R.byId[e.killer].name}` : "";
+    }
+    c.querySelector(".st").textContent = killer;
   }
-  const evs = eventsIn(S.replay, r.start, S.time).filter(e => e.type !== "roundStart");
+
+  // Kill feed: newest on top, last 6 of this round.
+  const evs = eventsIn(R, r.start, S.time).filter(e => e.type !== "roundStart");
   const key = evs.length + ":" + r.index;
   if (key !== S.feedKey) {
     S.feedKey = key;
     const feed = $("feed"); feed.innerHTML = "";
-    for (const e of evs.slice().reverse()) {
-      const li = document.createElement("li"), by = S.replay.byId;
-      const t = `<span class="t">${fmt(e.t - r.start)}</span>`;
+    for (const e of evs.slice(-6).reverse()) {
+      const li = document.createElement("li"), by = R.byId;
+      if (S.time - e.t < 3) li.className = "fresh";
+      const who = p => {
+        const s = document.createElement("b"); s.textContent = p ? p.name : "World";
+        if (p) s.style.color = `var(--${roleOf(r, p.team)})`;
+        const ic = p && S.view.icons?.[p.agent];
+        if (!ic) return [s];
+        const im = document.createElement("img"); im.src = ic.src; im.alt = "";
+        return [im, s];
+      };
+      const t = document.createElement("span"); t.className = "t"; t.textContent = fmt(e.t - r.start);
       if (e.type === "kill") {
-        const v = by[e.victim], k = by[e.killer] || { team: "", name: "World" };
-        li.innerHTML = `${t}<b class="k-${k.team}"></b> → <b class="k-${v.team}"></b> <span class="t w"></span>`;
-        li.querySelectorAll("b")[0].textContent = k.name; li.querySelectorAll("b")[1].textContent = v.name;
-        li.querySelector(".w").textContent = (e.weapon || "") + (e.headshot ? " · HS" : "");
+        const ar = document.createElement("span"); ar.className = "arrow"; ar.textContent = "➜";
+        li.append(t, ...who(by[e.killer]), ar, ...who(by[e.victim]));
+        if (e.weapon) { const w = document.createElement("span"); w.className = "t"; w.textContent = e.weapon + (e.headshot ? " · HS" : ""); li.append(w); }
       } else {
-        const who = e.player ? by[e.player]?.name : "";
-        li.innerHTML = `${t}<b>${{ plant: "Spike planted", defuse: "Spike defused", detonate: "Spike detonated" }[e.type] || e.type}</b> `;
-        li.append(who ? `by ${who}` : "");
+        const sp = document.createElement("span"); sp.className = "spike";
+        sp.textContent = { plant: "Spike planted", defuse: "Spike defused", detonate: "Spike detonated" }[e.type] || e.type;
+        li.append(t, sp);
+        if (e.player && by[e.player]) li.append(...who(by[e.player]));
       }
       feed.appendChild(li);
     }
@@ -176,11 +227,11 @@ async function openFile(file) {
     if (!raw.players.length) throw new Error("No player movement was found in this replay.");
     const names = await agentDisplayNames();
     for (const p of raw.players) {
-      const d = names[p.agent]; if (d) { if (p.name === p.agent) p.name = d; p.agent = d; }
+      const d = names[p.agent]; if (d) { if (p.name.startsWith(p.agent)) p.name = d + p.name.slice(p.agent.length); p.agent = d; }
     }
     raw.fileName = file.name;
     await load(raw);
-    toast(`${file.name}: ${raw.rounds.length} rounds on ${S.replay.map.name}. Team colours come from spawn sides, so check they look right.`, 8000);
+    toast(`${file.name}: ${raw.rounds.length} rounds on ${S.replay.map.name}. Teams and sides are worked out from spawns and the spike, so check they look right.`, 8000);
   } catch (err) {
     toast(`Couldn't play ${file.name}: ${err.message}`, 0);
   }

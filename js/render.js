@@ -1,7 +1,5 @@
-import { stateAt, trail, isDead, eventsIn } from "./replay.js";
+import { stateAt, trail, isDead, eventsIn, roleColor } from "./replay.js";
 import { ARENA } from "./sample.js";
-
-const COL = { A: "#ff4655", B: "#3ad1b0" };
 
 export function makeRenderer(canvas) {
   const ctx = canvas.getContext("2d");
@@ -36,6 +34,7 @@ export function makeRenderer(canvas) {
     const P = view.toUV || ((x, y) => [x, y]);
     const px = (x, y) => { const [u, v] = P(x, y); return [u * S, v * S]; };
     const round = view.round;
+    const COL = { A: roleColor(round, "A"), B: roleColor(round, "B") }; // attack red, defense blue this round
 
     if (view.image) { ctx.fillStyle = "#0f1419"; ctx.fillRect(0, 0, S, S); ctx.drawImage(view.image, 0, 0, S, S); }
     else if (replay.source === "sample") drawArena();

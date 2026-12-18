@@ -5,7 +5,7 @@
 //   map: { name, coord: "uv" | "game", mapUrl? },   // uv = 0..1 minimap space
 //   teams: { A: { name }, B: { name } },
 //   players: [{ id, name, agent, team: "A"|"B" }],
-//   rounds: [{ index, start, end, attackers: "A"|"B", winner: "A"|"B"|null, site? }],
+//   rounds: [{ index, start, end, combat?, over?, attackers: "A"|"B", winner: "A"|"B"|null, site? }],  // combat = buy phase ends
 //   tracks: { [playerId]: { t: [...], x: [...], y: [...], yaw: [...], hp: [...] } },  // t in s
 //   events: [{ t, type: "kill"|"plant"|"defuse"|"detonate", killer?, victim?, player?, weapon?, x?, y? }],
 //   utility: [{ t0, t1, kind: "smoke"|"molly"|"wall"|"flash", team, x, y, r?, x2?, y2? }]
@@ -22,6 +22,7 @@ export function normalize(raw) {
   r.events.sort((a, b) => a.t - b.t);
   r.rounds.sort((a, b) => a.index - b.index);
   r.duration = Math.max(...r.rounds.map(x => x.end));
+  r.hasHp = Object.values(r.tracks).some(tr => tr.hp.length > 0);
   return r;
 }
 
@@ -87,4 +88,35 @@ export function score(replay, upToIndex) {
   const s = { A: 0, B: 0 };
   for (const r of replay.rounds) if (r.index < upToIndex && r.winner) s[r.winner]++;
   return s;
+}
+
+// Role colours: attack red, defense blue, following each round's sides.
+export const ROLE = { atk: "#ff4655", def: "#3d9bff" };
+export const roleOf = (round, team) => (round && team === round.attackers ? "atk" : "def");
+export const roleColor = (round, team) => ROLE[roleOf(round, team)];
+
+// Kills and deaths per player up to `time`.
+export function kdAt(replay, time) {
+  const out = {};
+  for (const p of replay.players) out[p.id] = { k: 0, d: 0 };
+  for (const e of replay.events) {
+    if (e.t > time) break;
+    if (e.type !== "kill") continue;
+    if (out[e.victim]) out[e.victim].d++;
+    const k = replay.byId[e.killer], v = replay.byId[e.victim];
+    if (k && v && k.team !== v.team) out[e.killer].k++;
+  }
+  return out;
+}
+
+// Valorant round clock: buy phase counts down to combat, then 1:40, or 0:45 once the spike is down.
+export function roundClock(replay, round, time) {
+  const evs = eventsIn(replay, round.start, Math.min(time, round.end));
+  const plant = evs.find(e => e.type === "plant");
+  const done = evs.find(e => e.type === "defuse" || e.type === "detonate") || (round.over != null && time >= round.over);
+  if (plant && !done) return { phase: "spike", left: Math.max(0, 45 - (time - plant.t)) };
+  if (done || (round.over != null && time >= round.over)) return { phase: "over", left: 0 };
+  if (round.combat != null && time < round.combat) return { phase: "buy", left: round.combat - time };
+  const c = round.combat ?? round.start;
+  return { phase: "combat", left: Math.max(0, 100 - (time - c)) };
 }

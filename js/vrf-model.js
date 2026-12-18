@@ -90,6 +90,14 @@ export function buildReplay(raw, opts = {}) {
     ...evs.map(e => e[0] / 1000));
   if (!starts.length) starts.push({ n: 0, t: Math.min(...Object.values(tracks).map(tr => tr.t[0] ?? Infinity), endT) });
   const rounds = starts.map((s, i) => ({ index: i, start: s.t, end: i + 1 < starts.length ? starts[i + 1].t : endT }));
+  // Round phases (wire values): 3 buy, 4 combat, 5 round over. Used for the round timer.
+  const phases = (raw.phases || []).map(([t, v]) => [t / 1000, v]).sort((a, b) => a[0] - b[0]);
+  for (const r of rounds) {
+    const inR = v => phases.find(([t, pv]) => pv === v && t >= r.start && t < r.end)?.[0];
+    const c = inR(4), o = inR(5);
+    if (c != null) r.combat = c;
+    if (o != null) r.over = o;
+  }
 
   // --- Teams: co-membership of spawn-room groups across rounds.
   const same = new Map(); const key = (a, b) => a < b ? `${a}|${b}` : `${b}|${a}`;
@@ -176,16 +184,16 @@ export function buildReplay(raw, opts = {}) {
     const agent = agentOf.get(ps) || "Unknown";
     return { id: pid(ps), agent, name: names[agent] || agent, team: team.get(ps) || "A" };
   });
-  // Two players on one agent (custom games): number them.
+  // Two players on one agent in the same team (custom games): number them.
   const seen = {};
-  for (const p of players) { seen[p.name] = (seen[p.name] || 0) + 1; if (seen[p.name] > 1) p.name += ` ${seen[p.name]}`; }
+  for (const p of players) { const k = p.team + p.name; seen[k] = (seen[k] || 0) + 1; if (seen[k] > 1) p.name += ` ${seen[k]}`; }
 
   const mapName = String(meta.map || "").split("/").pop() || "Unknown map";
   return {
     version: 1, source: "vrf",
     build: meta.branch,
     map: { name: mapName, coord: "game", mapUrl: meta.map },
-    teams: { A: { name: "Team A" }, B: { name: "Team B" } },
+    teams: { A: { name: "Left team" }, B: { name: "Right team" } },
     players, rounds, tracks, events, utility: [],
   };
 }
