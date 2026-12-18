@@ -17,7 +17,7 @@
 //   credits?: { [playerId]: { t: [...], n: [...] } }
 //   assists?: { [playerId]: { t: [...], n: [...] } }       // running total
 // }
-import { isSidearm, ULT_COST } from "./agents-data.js";
+import { isSidearm, ULT_COST } from "./agents-data.js?v=20261218b";
 
 export function normalize(raw) {
   if (!raw || raw.version !== 1) throw new Error("Unsupported replay data (expected version 1).");

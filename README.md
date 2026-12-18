@@ -55,3 +55,8 @@ Any static server, e.g. `npx serve .` then open the printed address.
 vrfkit is Apache-2.0; its licence and notice are in `third_party/vrfkit/`.
 
 Not affiliated with or endorsed by Riot Games.
+
+## Updating the site
+Every script, the stylesheet and the WebAssembly file are loaded with a `?v=` tag
+(for example `js/main.js?v=20261218b`). Change that tag everywhere in `index.html` and
+`js/*.js` whenever files change, so browsers never mix a cached old file with new ones.

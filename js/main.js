@@ -1,9 +1,9 @@
-import { normalize, eventsIn, isDead, stateAt, score, roleOf, kdAt, roundClock, ultAt, weaponAt, creditsAt, assistsAt, armorAt, roundAt, playerMarks, sideSwaps } from "./replay.js";
-import { ULT_COST, GUNS } from "./agents-data.js";
-import { sampleMatch } from "./sample.js";
-import { makeRenderer } from "./render.js";
-import { findMap, agentIcons, agentDisplayNames, weaponInfo } from "./assets.js";
-import { sniffVrf, parseVrf } from "./vrf.js";
+import { normalize, eventsIn, isDead, stateAt, score, roleOf, kdAt, roundClock, ultAt, weaponAt, creditsAt, assistsAt, armorAt, roundAt, playerMarks, sideSwaps } from "./replay.js?v=20261218b";
+import { ULT_COST, GUNS } from "./agents-data.js?v=20261218b";
+import { sampleMatch } from "./sample.js?v=20261218b";
+import { makeRenderer } from "./render.js?v=20261218b";
+import { findMap, agentIcons, agentDisplayNames, weaponInfo } from "./assets.js?v=20261218b";
+import { sniffVrf, parseVrf } from "./vrf.js?v=20261218b";
 
 const $ = id => document.getElementById(id);
 const canvas = $("map"), renderer = makeRenderer(canvas);
