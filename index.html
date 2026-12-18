@@ -4,21 +4,53 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>VRF Viewer — Valorant replays on the minimap</title>
-<link rel="stylesheet" href="style.css?v=20261218m">
+<link rel="stylesheet" href="style.css?v=20261218n">
 </head>
-<body>
+<body class="empty">
 <header class="top">
-  <div class="brand">VRF <span>Viewer</span></div>
-  <div class="matchinfo" id="matchInfo">—</div>
+  <div class="brand"><span class="mark" aria-hidden="true"></span>VRF <span>Viewer</span></div>
+  <div class="matchinfo" id="matchInfo"></div>
   <div class="actions">
     <label class="btn" title="Open a Valorant replay (.vrf) or an exported replay JSON">
       Open replay
       <input type="file" id="fileInput" accept=".vrf,.json" hidden>
     </label>
     <button class="btn ghost" id="saveBtn" hidden title="Save this replay's minimap data as a small JSON file">Save JSON</button>
-    <button class="btn ghost" id="sampleBtn">Sample match</button>
+    <button class="btn ghost" id="sampleBtn" title="Load a made-up 4-round match to try the player">Sample match</button>
   </div>
 </header>
+
+<!-- Landing: shown until a replay is opened -->
+<section class="landing" id="landing">
+  <div class="hero">
+    <p class="eyebrow">Valorant replay viewer</p>
+    <h1>Watch your matches play out on the minimap</h1>
+    <p class="lede">Open a <code>.vrf</code> replay to scrub through every round: positions, vision, utility,
+      kills, economy and ultimates. It's read right here in your browser, so nothing is uploaded.</p>
+
+    <label class="dropzone" for="fileInput2" id="dropzone">
+      <span class="dz-icon" aria-hidden="true">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 15V4M7.5 8.5 12 4l4.5 4.5"/><path d="M4 15v3a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-3"/></svg>
+      </span>
+      <span class="dz-idle">
+        <strong>Drop your replay here</strong>
+        <span>or <u>browse for a file</u> · .vrf or a saved .json</span>
+      </span>
+      <span class="dz-busy"><i class="spin" aria-hidden="true"></i><span id="dzStatus">Reading the replay…</span></span>
+      <input type="file" id="fileInput2" accept=".vrf,.json" hidden>
+    </label>
+
+    <p class="where">Your replays are in <code>Documents\VALORANT\Saved\Demos</code></p>
+
+    <ul class="feats">
+      <li><b>Full match timeline</b><span>Every round on one bar, with kills, deaths and ults per player</span></li>
+      <li><b>Live player cards</b><span>Health, armour, credits, guns, abilities and ult points</span></li>
+      <li><b>Private by design</b><span>Parsed locally with WebAssembly, never sent anywhere</span></li>
+    </ul>
+
+    <button class="linkbtn" id="landingSample">No replay handy? Try a sample match</button>
+  </div>
+</section>
 
 <section class="hud" id="hud">
   <div class="hteam" id="hudA">
@@ -41,7 +73,6 @@
     <canvas id="map"></canvas>
     <ol class="feed" id="feed"></ol>
     <div class="drop" id="drop">Drop a .vrf here</div>
-    <div class="toast" id="toast" hidden></div>
   </section>
   <aside class="cards right" id="cardsB"></aside>
 </main>
@@ -75,13 +106,17 @@
         <option value="4">4×</option>
         <option value="8">8×</option>
       </select>
-      <label class="tog"><input type="checkbox" id="optTrails" checked> Trails</label>
-      <label class="tog"><input type="checkbox" id="optNames"> Names</label>
-      <label class="tog"><input type="checkbox" id="optCones" checked> Vision</label>
+      <div class="toggles">
+        <label class="tog"><input type="checkbox" id="optTrails" checked><span>Trails</span></label>
+        <label class="tog"><input type="checkbox" id="optNames"><span>Names</span></label>
+        <label class="tog"><input type="checkbox" id="optCones" checked><span>Vision</span></label>
+      </div>
     </div>
   </div>
 </footer>
 
-<script type="module" src="js/main.js?v=20261218m"></script>
+<div class="toast" id="toast" hidden></div>
+
+<script type="module" src="js/main.js?v=20261218n"></script>
 </body>
 </html>

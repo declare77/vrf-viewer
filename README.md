@@ -55,7 +55,10 @@ Any static server, e.g. `npx serve .` then open the printed address.
 - Minimap player: play/pause, ±5 s, previous/next round, 0.5–8× speed, trails, vision
   cones, kill feed over the map. Keys: space, ← →, [ ].
 - Save JSON: keeps the minimap data of a parsed replay as a small file you can reopen or share.
-- Sample match (4 rounds on a made-up arena) so the player can be tried without a replay.
+- Landing page: nothing is drawn until you open a replay. Drop a `.vrf` (or a saved `.json`)
+  anywhere on the page or browse for one; progress shows in the drop zone while it's read.
+- Sample match (4 rounds on a made-up arena), opt-in from the landing page or the header, so
+  the player can be tried without a replay.
 
 ## Limits
 - Replays carry no player names, so players show as their agents.

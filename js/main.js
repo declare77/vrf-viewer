@@ -1,9 +1,9 @@
-import { normalize, eventsIn, isDead, stateAt, score, roleOf, kdAt, roundClock, ultAt, weaponAt, creditsAt, assistsAt, armorAt, roundAt, playerMarks, sideSwaps, buyEnd, isOvertime, matchState, matchWinner, abilitySlots, abilitiesAt } from "./replay.js?v=20261218m";
-import { ULT_COST, GUNS, OT_CREDITS } from "./agents-data.js?v=20261218m";
-import { sampleMatch } from "./sample.js?v=20261218m";
-import { makeRenderer } from "./render.js?v=20261218m";
-import { findMap, agentIcons, agentDisplayNames, weaponInfo, squash, spikeIcon } from "./assets.js?v=20261218m";
-import { sniffVrf, parseVrf } from "./vrf.js?v=20261218m";
+import { normalize, eventsIn, isDead, stateAt, score, roleOf, kdAt, roundClock, ultAt, weaponAt, creditsAt, assistsAt, armorAt, roundAt, playerMarks, sideSwaps, buyEnd, isOvertime, matchState, matchWinner, abilitySlots, abilitiesAt } from "./replay.js?v=20261218n";
+import { ULT_COST, GUNS, OT_CREDITS } from "./agents-data.js?v=20261218n";
+import { sampleMatch } from "./sample.js?v=20261218n";
+import { makeRenderer } from "./render.js?v=20261218n";
+import { findMap, agentIcons, agentDisplayNames, weaponInfo, squash, spikeIcon } from "./assets.js?v=20261218n";
+import { sniffVrf, parseVrf } from "./vrf.js?v=20261218n";
 
 const $ = id => document.getElementById(id);
 const canvas = $("map"), renderer = makeRenderer(canvas);
@@ -58,6 +58,9 @@ async function load(raw) {
   }
   S.raw = raw; $("saveBtn").hidden = raw.source !== "vrf";
   S.replay = r; S.view = view; S.playing = false;
+  // First replay: swap the landing page for the viewer, then size the map to its new box.
+  document.body.classList.remove("empty");
+  renderer.resize();
   agentIcons([...new Set(r.players.map(p => p.agent))]).then(icons => { S.view.icons = icons; buildRoster(); });
   spikeIcon().then(img => { if (img && S.replay === r) S.view.spike = img; });
   weaponInfo().then(w => { S.guns = w; for (const c of document.querySelectorAll(".card")) c.dataset.key = ""; });
@@ -447,9 +450,10 @@ async function openFile(file) {
   }
   const info = await sniffVrf(file);
   toast(`${info.message} Reading the replay…`, 0);
+  busy(`Reading ${file.name}…`);
   try {
     const raw = await parseVrf(file, st => {
-      if (st.stage === "parsed") toast(`Read in ${(st.ms / 1000).toFixed(1)} s. Building the minimap…`, 0);
+      if (st.stage === "parsed") { toast(`Read in ${(st.ms / 1000).toFixed(1)} s. Building the minimap…`, 0); busy("Building the minimap…"); }
     });
     if (!raw.players.length) throw new Error("No player movement was found in this replay.");
     const names = await agentDisplayNames();
@@ -461,7 +465,14 @@ async function openFile(file) {
     toast(`${file.name}: ${raw.rounds.length} rounds on ${S.replay.map.name}. Teams and sides are worked out from spawns and the spike, so check they look right.`, 8000);
   } catch (err) {
     toast(`Couldn't play ${file.name}: ${err.message}`, 0);
+  } finally {
+    busy("");
   }
+}
+// Progress inside the landing page's drop zone while a replay is read.
+function busy(msg) {
+  document.body.classList.toggle("busy", !!msg);
+  if (msg) $("dzStatus").textContent = msg;
 }
 $("saveBtn").onclick = () => {
   const blob = new Blob([JSON.stringify(S.raw)], { type: "application/json" });
@@ -470,11 +481,20 @@ $("saveBtn").onclick = () => {
   a.download = (S.raw.fileName || "replay").replace(/\.vrf$/i, "") + ".json";
   a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 1000);
 };
-$("fileInput").onchange = e => openFile(e.target.files[0]);
-const stage = $("stage");
-stage.addEventListener("dragover", e => { e.preventDefault(); stage.classList.add("dragging"); });
-stage.addEventListener("dragleave", () => stage.classList.remove("dragging"));
-stage.addEventListener("drop", e => { e.preventDefault(); stage.classList.remove("dragging"); openFile(e.dataTransfer.files[0]); });
+// Both file pickers (header and landing page); clear them so the same file can be reopened.
+for (const id of ["fileInput", "fileInput2"]) $(id).onchange = e => { const f = e.target.files[0]; e.target.value = ""; openFile(f); };
+$("landingSample").onclick = () => load(sampleMatch());
+// Drop a file anywhere on the page: the landing drop zone, or the map once a replay is open.
+let dragDepth = 0;
+const hasFiles = e => [...(e.dataTransfer?.types || [])].includes("Files");
+window.addEventListener("dragenter", e => { if (!hasFiles(e)) return; dragDepth++; document.body.classList.add("dragging"); });
+window.addEventListener("dragover", e => { if (hasFiles(e)) e.preventDefault(); });
+window.addEventListener("dragleave", e => { if (!hasFiles(e)) return; if (--dragDepth <= 0) { dragDepth = 0; document.body.classList.remove("dragging"); } });
+window.addEventListener("drop", e => {
+  if (!hasFiles(e)) return;
+  e.preventDefault(); dragDepth = 0; document.body.classList.remove("dragging");
+  openFile(e.dataTransfer.files[0]);
+});
 
-load(sampleMatch());
+// Nothing loads until someone opens a replay (or asks for the sample) from the landing page.
 requestAnimationFrame(t => { S.last = t; frame(t); });
