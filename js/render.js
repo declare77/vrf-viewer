@@ -1,5 +1,5 @@
-import { stateAt, trail, isDead, eventsIn, roleColor, placedAt, placedStyle, placedHealth, placedAbility } from "./replay.js?v=20261218i";
-import { ARENA } from "./sample.js?v=20261218i";
+import { stateAt, trail, isDead, eventsIn, roleColor, placedAt, placedStyle, placedHealth, placedAbility } from "./replay.js?v=20261218j";
+import { ARENA } from "./sample.js?v=20261218j";
 
 export function makeRenderer(canvas) {
   const ctx = canvas.getContext("2d");
@@ -23,6 +23,17 @@ export function makeRenderer(canvas) {
     S = canvas.width;
   }
 
+  // A copy of an image filled with one colour, kept per colour.
+  const tints = new Map();
+  function tinted(img, color) {
+    const key = img.src + color;
+    if (!tints.has(key)) {
+      const c = document.createElement("canvas"); c.width = img.naturalWidth || img.width; c.height = img.naturalHeight || img.height;
+      const g = c.getContext("2d"); g.drawImage(img, 0, 0); g.globalCompositeOperation = "source-in";
+      g.fillStyle = color; g.fillRect(0, 0, c.width, c.height); tints.set(key, c);
+    }
+    return tints.get(key);
+  }
   function drawGrid() {
     ctx.fillStyle = "#151c23"; ctx.fillRect(0, 0, S, S);
     ctx.strokeStyle = "#1f2831"; ctx.lineWidth = 1;
@@ -169,14 +180,11 @@ export function makeRenderer(canvas) {
     if (plant && plant.x != null && !(over?.type === "detonate")) {
       // Planted spike: a pulsing diamond while it ticks, a steady grey one once defused.
       const [x, y] = px(plant.x, plant.y), live = !over, s = (live ? 0.016 + 0.004 * Math.sin(time * 8) : 0.014) * S;
-      if (live) { const k = (time * 0.8) % 1; ctx.strokeStyle = `rgba(255,70,85,${0.8 * (1 - k)})`; ctx.lineWidth = 0.004 * S;
+      if (live) { const k = (time * 0.8) % 1; ctx.strokeStyle = `rgba(255,216,74,${0.7 * (1 - k)})`; ctx.lineWidth = 0.004 * S;
         ctx.beginPath(); ctx.arc(x, y, s * (1 + 2.5 * k), 0, 7); ctx.stroke(); }
-      if (view.spike) { // the game's own spike icon, greyed once defused
-        const w = 0.034 * S, h = w * view.spike.height / view.spike.width;
-        ctx.fillStyle = "#0f1419d9"; ctx.strokeStyle = live ? "#ff4655" : "#8a939c"; ctx.lineWidth = 0.003 * S;
-        ctx.beginPath(); ctx.arc(x, y, w * 0.62, 0, 7); ctx.fill(); ctx.stroke();
-        ctx.save(); if (!live) ctx.globalAlpha = 0.5;
-        ctx.drawImage(view.spike, x - w / 2, y - h / 2, w, h); ctx.restore();
+      if (view.spike) { // the game's own spike icon, tinted yellow (grey once defused), no disc or border
+        const w = 0.02 * S, h = w * view.spike.height / view.spike.width;
+        ctx.drawImage(tinted(view.spike, live ? "#ffd84a" : "#8a939c"), x - w / 2, y - h / 2, w, h);
       } else {
         ctx.fillStyle = live ? "#ff4655" : "#8a939c"; ctx.strokeStyle = "#fff"; ctx.lineWidth = 0.003 * S; ctx.beginPath();
         ctx.moveTo(x, y - s); ctx.lineTo(x + s, y); ctx.lineTo(x, y + s); ctx.lineTo(x - s, y); ctx.closePath(); ctx.fill(); ctx.stroke();
