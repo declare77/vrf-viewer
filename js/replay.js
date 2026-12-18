@@ -17,7 +17,7 @@
 //   credits?: { [playerId]: { t: [...], n: [...] } }
 //   assists?: { [playerId]: { t: [...], n: [...] } }       // running total
 // }
-import { isSidearm } from "./agents-data.js";
+import { isSidearm, ULT_COST } from "./agents-data.js";
 
 export function normalize(raw) {
   if (!raw || raw.version !== 1) throw new Error("Unsupported replay data (expected version 1).");
@@ -83,6 +83,43 @@ export function roundAt(replay, time) {
   let r = replay.rounds[0];
   for (const x of replay.rounds) if (x.start <= time) r = x;
   return r;
+}
+
+// Times each player used their ultimate. Points fall from full to 0 when it's used.
+// At half time everyone's points are zeroed in the same moment, so a drop that several
+// players share is a reset, not a use; so is a drop from short of the full cost.
+export function ultUses(replay) {
+  if (replay._ultUses) return replay._ultUses;
+  const drops = [], out = {}, ids = Object.keys(replay.ult);
+  for (const id of ids) {
+    out[id] = [];
+    const u = replay.ult[id];
+    for (let i = 1; i < u.n.length; i++) if (u.n[i] === 0 && u.n[i - 1] > 0) drops.push([u.t[i], id, u.n[i - 1]]);
+  }
+  const crowd = Math.max(3, Math.ceil(ids.length * 0.3));
+  for (const [t, id, prev] of drops) {
+    if (drops.filter(d => Math.abs(d[0] - t) < 0.5).length >= crowd) continue;
+    if (prev < (ULT_COST[replay.byId[id]?.agent] || 6)) continue;
+    out[id].push(t);
+  }
+  return (replay._ultUses = out);
+}
+
+// Round starts where the teams switch sides (half time and each overtime swap).
+export function sideSwaps(replay) {
+  return replay.rounds.filter((r, i) => i > 0 && r.attackers !== replay.rounds[i - 1].attackers);
+}
+
+// What the timeline marks for one player: kills, deaths and ultimates.
+export function playerMarks(replay, id) {
+  const p = replay.byId[id], kills = [], deaths = [];
+  if (!p) return { kills, deaths, ults: [] };
+  for (const e of replay.events) {
+    if (e.type !== "kill") continue;
+    if (e.victim === id) deaths.push(e);
+    else if (e.killer === id && replay.byId[e.victim]?.team !== p.team) kills.push(e);
+  }
+  return { kills, deaths, ults: ultUses(replay)[id] || [] };
 }
 
 export function eventsIn(replay, t0, t1) {

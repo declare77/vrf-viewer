@@ -1,4 +1,4 @@
-import { normalize, eventsIn, isDead, stateAt, score, roleOf, kdAt, roundClock, ultAt, weaponAt, creditsAt, assistsAt, armorAt } from "./replay.js";
+import { normalize, eventsIn, isDead, stateAt, score, roleOf, kdAt, roundClock, ultAt, weaponAt, creditsAt, assistsAt, armorAt, roundAt, playerMarks, sideSwaps } from "./replay.js";
 import { ULT_COST, GUNS } from "./agents-data.js";
 import { sampleMatch } from "./sample.js";
 import { makeRenderer } from "./render.js";
@@ -7,7 +7,7 @@ import { sniffVrf, parseVrf } from "./vrf.js";
 
 const $ = id => document.getElementById(id);
 const canvas = $("map"), renderer = makeRenderer(canvas);
-const S = { replay: null, view: {}, time: 0, playing: false, speed: 1, round: null, last: 0, feedKey: "" };
+const S = { replay: null, view: {}, time: 0, playing: false, speed: 1, round: null, last: 0, feedKey: "", sel: "" };
 const opts = { trails: true, names: false, cones: true };
 // Sword for attack, shield for defense, in place of team logos.
 const ICON = {
@@ -19,6 +19,10 @@ const ROLE_NAME = { atk: "Attack", def: "Defense" };
 const ARMOR_ICON = `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2 20 5v6.2c0 5-3.4 9.4-8 10.8-4.6-1.4-8-5.8-8-10.8V5z"/></svg>`;
 const CREDIT_ICON = `<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8.5" fill="none" stroke="currentColor" stroke-width="2.6"/><path d="M12 7.5v9" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"/></svg>`;
 const ARMOR_NAME = { light: "Light armor", heavy: "Heavy armor", regen: "Regen shield" };
+// Timeline icons: a four-point sparkle for an ultimate, two arrows for a side swap.
+const STAR = `<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 1.5c.7 5.6 4.9 9.8 10.5 10.5-5.6.7-9.8 4.9-10.5 10.5C11.3 16.9 7.1 12.7 1.5 12 7.1 11.3 11.3 7.1 12 1.5z"/></svg>`;
+const SWAP = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 8h14M14 4l4 4-4 4"/><path d="M20 16H6M10 12l-4 4 4 4"/></svg>`;
+const hms = s => { s = Math.max(0, Math.floor(s)); return [s / 3600, s % 3600 / 60, s % 60].map(v => String(Math.floor(v)).padStart(2, "0")).join(":"); };
 const fmt = s => { s = Math.max(0, s); return `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, "0")}`; };
 
 function toast(msg, ms = 6000) {
@@ -54,23 +58,69 @@ async function load(raw) {
   weaponInfo().then(w => { S.guns = w; for (const c of document.querySelectorAll(".card")) c.dataset.key = ""; });
   $("matchInfo").textContent = `${r.map.name} · ${r.rounds.length} rounds · ${r.players.length} players` +
     (r.source === "sample" ? " · sample data" : "");
-  buildRounds(); buildRoster();
-  seekRound(0);
+  S.sel = ""; buildAgentPicker(); buildTimeline(); buildRoster();
+  S.round = null; seekTime(r.rounds[0].start);
 }
 
-function buildRounds() {
-  const el = $("rounds"); el.innerHTML = "";
-  S.replay.rounds.forEach((r, i) => {
-    const prev = S.replay.rounds[i - 1];
-    if (prev && prev.attackers !== r.attackers) { const h = document.createElement("span"); h.className = "half"; h.title = "Sides swap"; el.appendChild(h); }
-    const b = document.createElement("button");
-    const wr = r.winner ? roleOf(r, r.winner) : "";
-    b.textContent = r.index + 1; b.className = `w-${wr}`;
-    b.title = `Round ${r.index + 1}` + (r.winner ? ` · ${ROLE_NAME[wr].toLowerCase()} won (${r.winner === "A" ? "left" : "right"} team)` : "");
-    b.onclick = () => seekRound(i);
+// The whole match on one bar: the bar runs from round 1's start to the last round's end.
+const span = () => { const R = S.replay; return [R.rounds[0].start, R.duration]; };
+const pct = t => { const [a, b] = span(); return `${((t - a) / (b - a) * 100).toFixed(3)}%`; };
+const where = t => { const r = roundAt(S.replay, t); return `Round ${r.index + 1} · ${fmt(t - r.start)}`; };
+
+// Grey block per round (a thin underline in the winning side's colour), plus side-swap icons.
+function buildTimeline() {
+  const R = S.replay, el = $("chapters"); el.innerHTML = "";
+  for (const r of R.rounds) {
+    const b = document.createElement("b"), wr = r.winner ? roleOf(r, r.winner) : "";
+    b.style.left = pct(r.start); b.style.width = `calc(${pct(r.end)} - ${pct(r.start)} - 3px)`;
+    if (wr) b.style.setProperty("--w", `var(--${wr})`);
+    b.dataset.i = r.index; b.title = `Round ${r.index + 1}` + (wr ? ` · ${ROLE_NAME[wr].toLowerCase()} won (${r.winner === "A" ? "left" : "right"} team)` : "");
+    b.appendChild(document.createElement("i"));
     el.appendChild(b);
-  });
+  }
+  $("timeline").setAttribute("aria-valuemax", Math.round(span()[1] - span()[0]));
+  buildMarks();
 }
+
+// Markers for the picked player, drawn lowest first: deaths, kills, ultimates, then side swaps.
+function buildMarks() {
+  const R = S.replay, el = $("tlMarks"); el.innerHTML = "";
+  const add = (cls, t, title, html = "") => {
+    const m = document.createElement("span"); m.className = cls; m.style.left = pct(t); m.title = title; m.innerHTML = html;
+    el.appendChild(m); return m;
+  };
+  const p = R.byId[S.sel];
+  if (p) {
+    const { kills, deaths, ults } = playerMarks(R, p.id), name = p.name === p.agent ? p.agent : p.name;
+    for (const e of deaths) add("death", e.t, `${where(e.t)}: ${name} killed by ${R.byId[e.killer]?.name || "the world"}`);
+    // Kills close together (multi-kills) share one dot with a count, so dots don't pile up.
+    const near = (span()[1] - span()[0]) * 0.004;
+    for (let i = 0; i < kills.length;) {
+      let j = i + 1; while (j < kills.length && kills[j].t - kills[j - 1].t < near) j++;
+      const g = kills.slice(i, j), m = add("kill", g[0].t, `${where(g[0].t)}: ${name} killed ` + g.map(e => R.byId[e.victim]?.name || "?").join(", "));
+      if (g.length > 1) m.dataset.n = g.length;
+      i = j;
+    }
+    for (const t of ults) add("ult", t, `${where(t)}: ${name} used their ultimate`, STAR);
+  }
+  for (const r of sideSwaps(R)) add("swap", r.start, `Round ${r.index + 1}: sides swap`, SWAP);
+  for (const c of document.querySelectorAll(".card")) c.classList.toggle("sel", c.dataset.id === S.sel);
+}
+
+function buildAgentPicker() {
+  const R = S.replay, sel = $("agentSel"); sel.innerHTML = `<option value="">No player</option>`;
+  for (const team of ["A", "B"]) {
+    const g = document.createElement("optgroup"); g.label = team === "A" ? "Left team" : "Right team";
+    for (const p of R.players.filter(p => p.team === team)) {
+      const o = document.createElement("option"); o.value = p.id;
+      o.textContent = p.name === p.agent ? p.agent : `${p.name} · ${p.agent}`; g.appendChild(o);
+    }
+    sel.appendChild(g);
+  }
+  sel.value = "";
+}
+
+function pickPlayer(id) { S.sel = id || ""; $("agentSel").value = S.sel; buildMarks(); }
 
 // Ult orb: the ultimate's icon inside a ring of one dash per point; filled dashes are points earned.
 function ultOrb(cost, icon) {
@@ -97,7 +147,9 @@ function buildRoster() {
         <div class="ult" title="Ultimate points">${ultOrb(ULT_COST[p.agent] || 8, ic?.ult)}</div>`;
       if (!ic) c.querySelector(".ini").textContent = p.agent.slice(0, 2);
       c.querySelector(".nm").textContent = p.name;
-      c.title = p.name === p.agent ? p.agent : `${p.name} · ${p.agent}`;
+      c.title = (p.name === p.agent ? p.agent : `${p.name} · ${p.agent}`) + " (click to mark on the timeline)";
+      c.classList.toggle("sel", p.id === S.sel);
+      c.onclick = () => pickPlayer(S.sel === p.id ? "" : p.id);
       if (S.round) c.style.setProperty("--c", `var(--${roleOf(S.round, team)})`);
       el.appendChild(c);
     }
@@ -105,34 +157,50 @@ function buildRoster() {
   S.feedKey = "";
 }
 
-function seekRound(i) {
+// Move to any moment of the match; the round, its HUD and colours follow.
+function seekTime(t) {
+  const [a, b] = span();
+  S.time = Math.max(a, Math.min(b, t));
+  const r = roundAt(S.replay, S.time);
+  if (r !== S.round) enterRound(r);
+}
+
+function jumpRound(i) {
   const rs = S.replay.rounds; i = Math.max(0, Math.min(rs.length - 1, i));
-  S.round = rs[i]; S.time = S.round.start;
-  [...$("rounds").children].forEach((b, k) => b.classList.toggle("on", k === i));
-  const marks = $("marks"); marks.innerHTML = "";
-  const len = S.round.end - S.round.start;
-  for (const e of eventsIn(S.replay, S.round.start, S.round.end)) {
-    if (!["kill", "plant", "defuse", "detonate"].includes(e.type)) continue;
-    const m = document.createElement("i"); m.className = e.type === "kill" ? "" : "plant";
-    m.style.left = `${(e.t - S.round.start) / len * 100}%`; marks.appendChild(m);
+  seekTime(rs[i].start);
+}
+
+function enterRound(r) {
+  S.round = r;
+  // Rounds already played read a shade lighter, like the in-game scrubber.
+  for (const b of $("chapters").children) {
+    b.classList.toggle("on", +b.dataset.i === r.index);
+    b.firstChild.style.width = +b.dataset.i < r.index ? "100%" : "0%";
   }
-  const sc = score(S.replay, S.round.index);
+  const sc = score(S.replay, r.index);
   for (const team of ["A", "B"]) {
-    const role = roleOf(S.round, team), h = $(`hud${team}`);
+    const role = roleOf(r, team), h = $(`hud${team}`);
     h.style.setProperty("--c", `var(--${role})`);
     h.querySelector(".emblem").innerHTML = ICON[role];
     h.querySelector(".role").textContent = ROLE_NAME[role];
     h.querySelector(".sc").textContent = sc[team];
     for (const c of $(`cards${team}`).children) c.style.setProperty("--c", `var(--${role})`);
   }
-  $("hudRound").textContent = `ROUND ${S.round.index + 1}`;
+  $("hudRound").textContent = `ROUND ${r.index + 1}`;
+  $("rcount").innerHTML = `${r.index + 1} <small>/ ${S.replay.rounds.length}</small>`;
   S.feedKey = "";
 }
 
 function updateUI() {
-  const r = S.round, len = r.end - r.start, R = S.replay;
-  $("scrub").value = Math.round((S.time - r.start) / len * 1000);
-  $("clock").textContent = fmt(S.time - r.start);
+  const r = S.round, R = S.replay, [m0, m1] = span();
+  $("playhead").style.left = pct(S.time);
+  // Played part of the current round's block.
+  const on = $("chapters").children[r.index]?.firstChild;
+  if (on) on.style.width = `${Math.min(100, (S.time - r.start) / (r.end - r.start) * 100).toFixed(2)}%`;
+  const ck = `<b>${hms(S.time - m0)}</b> / ${hms(m1 - m0)}`;
+  if ($("clock").innerHTML !== ck) $("clock").innerHTML = ck;
+  const tl = $("timeline");
+  tl.setAttribute("aria-valuenow", Math.round(S.time - m0)); tl.setAttribute("aria-valuetext", where(S.time));
   $("play").textContent = S.playing ? "❚❚" : "▶";
 
   const clk = roundClock(R, r, S.time), tm = $("hudTimer");
@@ -223,11 +291,9 @@ function frame(now) {
   const dt = Math.min(0.1, (now - S.last) / 1000); S.last = now;
   if (S.replay) {
     if (S.playing) {
-      S.time += dt * S.speed;
-      if (S.time >= S.round.end) {
-        const i = S.replay.rounds.indexOf(S.round);
-        if (i < S.replay.rounds.length - 1) seekRound(i + 1); else { S.time = S.round.end; S.playing = false; }
-      }
+      const t = S.time + dt * S.speed;
+      if (t >= S.replay.duration) S.playing = false;
+      seekTime(t);
     }
     renderer.draw(S.replay, { ...S.view, round: S.round }, S.time, opts);
     updateUI();
@@ -236,22 +302,48 @@ function frame(now) {
 }
 
 // Controls
-$("play").onclick = () => { S.playing = !S.playing; };
-$("prevRound").onclick = () => seekRound(S.replay.rounds.indexOf(S.round) - 1);
-$("nextRound").onclick = () => seekRound(S.replay.rounds.indexOf(S.round) + 1);
-$("scrub").oninput = e => { S.time = S.round.start + e.target.value / 1000 * (S.round.end - S.round.start); };
+const step = d => S.replay && seekTime(S.time + d);
+// Previous round: back to this round's start, or to the round before if already near it.
+const prevRound = () => { const i = S.round.index; jumpRound(S.time - S.round.start > 3 ? i : i - 1); };
+$("play").onclick = () => { if (S.time >= S.replay.duration) seekTime(span()[0]); S.playing = !S.playing; };
+$("back5").onclick = () => step(-5);
+$("fwd5").onclick = () => step(5);
+$("prevRound").onclick = prevRound;
+$("nextRound").onclick = () => jumpRound(S.round.index + 1);
+$("agentSel").onchange = e => pickPlayer(e.target.value);
 $("speed").onchange = e => { S.speed = +e.target.value; };
 $("optTrails").onchange = e => (opts.trails = e.target.checked);
 $("optNames").onchange = e => (opts.names = e.target.checked);
 $("optCones").onchange = e => (opts.cones = e.target.checked);
 $("sampleBtn").onclick = () => load(sampleMatch());
+
+// Click or drag anywhere on the timeline to seek; hover shows the round and time there.
+const tl = $("timeline"), tip = $("tlTip");
+const timeAtX = x => { const b = tl.getBoundingClientRect(), [a, z] = span(); return a + Math.max(0, Math.min(1, (x - b.left) / (b.width || 1))) * (z - a); };
+tl.addEventListener("pointerdown", e => {
+  if (!S.replay || e.button > 0) return;
+  tl.setPointerCapture?.(e.pointerId); tl.dataset.drag = "1"; seekTime(timeAtX(e.clientX)); e.preventDefault(); tl.focus();
+});
+tl.addEventListener("pointermove", e => {
+  if (!S.replay) return;
+  const t = timeAtX(e.clientX);
+  if (tl.dataset.drag) seekTime(t);
+  tip.hidden = false; tip.style.left = pct(t); tip.textContent = where(t);
+});
+const endDrag = e => { delete tl.dataset.drag; tl.releasePointerCapture?.(e.pointerId); };
+tl.addEventListener("pointerup", endDrag);
+tl.addEventListener("pointercancel", endDrag);
+tl.addEventListener("pointerleave", () => { if (!tl.dataset.drag) tip.hidden = true; });
+
 window.addEventListener("keydown", e => {
-  if (!S.replay || e.target.tagName === "INPUT" && e.target.type !== "range") return;
-  if (e.code === "Space") { e.preventDefault(); S.playing = !S.playing; }
-  else if (e.key === "ArrowRight") S.time = Math.min(S.round.end, S.time + 5);
-  else if (e.key === "ArrowLeft") S.time = Math.max(S.round.start, S.time - 5);
-  else if (e.key === "]") seekRound(S.replay.rounds.indexOf(S.round) + 1);
-  else if (e.key === "[") seekRound(S.replay.rounds.indexOf(S.round) - 1);
+  if (!S.replay || ["INPUT", "SELECT"].includes(e.target.tagName) && e.target.type !== "range") return;
+  if (e.code === "Space") { e.preventDefault(); $("play").click(); }
+  else if (e.key === "ArrowRight") { e.preventDefault(); step(5); }
+  else if (e.key === "ArrowLeft") { e.preventDefault(); step(-5); }
+  else if (e.key === "]") jumpRound(S.round.index + 1);
+  else if (e.key === "[") prevRound();
+  else if (e.target === tl && e.key === "Home") seekTime(span()[0]);
+  else if (e.target === tl && e.key === "End") seekTime(span()[1]);
 });
 
 // Files

@@ -18,9 +18,17 @@ Any static server, e.g. `npx serve .` then open the printed address.
   credits, the gun they carry (their primary if they have one, otherwise their sidearm), and
   their ultimate points as a ring of dashes around the ult icon, one dash per point.
   Ultimate costs are for patch 13.11, from the official VALORANT Wiki (see `js/agents-data.js`).
-- Minimap player: rounds bar (coloured by which side won, with a gap at the side swap),
-  play/pause, scrubber with kill/plant marks, 0.5–8× speed, trails, vision cones, kill feed
-  over the map, spike.
+- Full-match timeline: one bar from the start of round 1 to the end of the last round,
+  split into a block per round (a thin underline shows which side won it). Click or drag
+  anywhere to seek; the round, scores, sides and timer follow. A white diamond marks where
+  you are, and a two-arrow icon marks each side swap.
+- Player markers: pick a player in **Markers** (or click their card) to put their kills
+  (green dots, a number when several come close together), deaths (red lines) and
+  ultimates (white stars) on the timeline. Hover a marker for who and when. An ultimate
+  counts as used when that player's points drop from full to 0; the half-time reset, when
+  everyone drops at once, doesn't count.
+- Minimap player: play/pause, ±5 s, previous/next round, 0.5–8× speed, trails, vision
+  cones, kill feed over the map, spike. Keys: space, ← →, [ ].
 - Save JSON: keeps the minimap data of a parsed replay as a small file you can reopen or share.
 - Sample match (4 rounds on a made-up arena) so the player can be tried without a replay.
 

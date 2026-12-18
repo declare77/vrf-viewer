@@ -45,26 +45,38 @@
 </main>
 
 <footer class="controls">
-  <div class="rounds" id="rounds"></div>
+  <div class="timeline" id="timeline" tabindex="0" role="slider" aria-label="Match timeline" aria-valuemin="0">
+    <div class="chapters" id="chapters"></div>
+    <div class="tl-marks" id="tlMarks"></div>
+    <div class="playhead" id="playhead"><i></i></div>
+    <div class="tl-tip" id="tlTip" hidden></div>
+  </div>
   <div class="transport">
-    <button class="btn icon" id="prevRound" title="Previous round ([)">⏮</button>
-    <button class="btn icon play" id="play" title="Play / pause (space)">▶</button>
-    <button class="btn icon" id="nextRound" title="Next round (])">⏭</button>
-    <span class="clock" id="clock" title="Time since the round started">0:00</span>
-    <div class="scrub">
-      <input type="range" id="scrub" min="0" max="1000" value="0">
-      <div class="marks" id="marks"></div>
+    <div class="tgroup">
+      <button class="btn icon play" id="play" title="Play / pause (space)">▶</button>
+      <button class="btn icon skip" id="back5" title="Back 5 seconds (←)">↺<small>5</small></button>
+      <span class="clock" id="clock" title="Time into the match / match length">00:00:00 / 00:00:00</span>
+      <button class="btn icon skip" id="fwd5" title="Forward 5 seconds (→)">↻<small>5</small></button>
     </div>
-    <select id="speed" title="Playback speed">
-      <option value="0.5">0.5×</option>
-      <option value="1" selected>1×</option>
-      <option value="2">2×</option>
-      <option value="4">4×</option>
-      <option value="8">8×</option>
-    </select>
-    <label class="tog"><input type="checkbox" id="optTrails" checked> Trails</label>
-    <label class="tog"><input type="checkbox" id="optNames"> Names</label>
-    <label class="tog"><input type="checkbox" id="optCones" checked> Vision</label>
+    <div class="tgroup mid">
+      <button class="btn icon flat" id="prevRound" title="Previous round ([)">⏮</button>
+      <span class="rcount" id="rcount" title="Round">1 / 1</span>
+      <button class="btn icon flat" id="nextRound" title="Next round (])">⏭</button>
+    </div>
+    <div class="tgroup end">
+      <label class="who" title="Show this player's kills, deaths and ultimates on the timeline"><span>Markers</span>
+        <select id="agentSel"><option value="">No player</option></select></label>
+      <select id="speed" title="Playback speed">
+        <option value="0.5">0.5×</option>
+        <option value="1" selected>1×</option>
+        <option value="2">2×</option>
+        <option value="4">4×</option>
+        <option value="8">8×</option>
+      </select>
+      <label class="tog"><input type="checkbox" id="optTrails" checked> Trails</label>
+      <label class="tog"><input type="checkbox" id="optNames"> Names</label>
+      <label class="tog"><input type="checkbox" id="optCones" checked> Vision</label>
+    </div>
   </div>
 </footer>
 

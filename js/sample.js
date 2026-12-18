@@ -155,9 +155,16 @@ export function sampleMatch() {
     loadout[p.id] = rounds.map(r => [r.start + 1, r.index === 0 ? (k % 3 ? "Sidearms/BasePistol" : "Sidearms/Luger") : GUN[k % 5]]);
     ult[p.id] = { t: [0], n: [0] };
   });
-  for (const e of events) if (e.type === "kill") for (const id of [e.killer, e.victim]) {
-    const u = ult[id], p = players.find(q => q.id === id);
-    u.t.push(e.t); u.n.push(Math.min(COST[p.agent], u.n[u.n.length - 1] + 1));
+  // A point per kill or death and per orb; a player with a full ult uses it partway through the next round.
+  const steps = events.filter(e => e.type === "kill").flatMap(e => [e.killer, e.victim].map(id => ({ t: e.t, id, add: 1 })));
+  // Ult orbs picked up early each round.
+  for (const r of rounds) players.forEach((p, k) => steps.push({ t: r.combat + 3 + k, id: p.id, add: 1 }, { t: r.combat + 5 + k, id: p.id, add: 1 }));
+  for (const r of rounds) players.forEach((p, k) => steps.push({ t: r.combat + 8 + (k * 7) % 30, id: p.id, use: true }));
+  steps.sort((a, b) => a.t - b.t);
+  for (const s of steps) {
+    const u = ult[s.id], cost = COST[players.find(q => q.id === s.id).agent], n = u.n[u.n.length - 1];
+    if (s.use ? n < cost : false) continue;
+    u.t.push(s.t); u.n.push(s.use ? 0 : Math.min(cost, n + 1));
   }
 
   // Made-up economy: start the round with credits, spend during the buy phase, armour on.
