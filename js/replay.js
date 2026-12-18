@@ -12,6 +12,10 @@
 //   vitals?: { [playerId]: { t: [...], hp: [...] } },      // health whenever it changed
 //   ult?: { [playerId]: { t: [...], n: [...] } },          // ultimate points
 //   loadout?: { [playerId]: [[t, gunKey]] }                // guns switched to, e.g. "Rifles/AK"
+//   inv?: { [playerId]: [[t, primaryKey|null, sidearmKey|null]] }  // guns carried, when that changes
+//   armor?: { [playerId]: [[t, "light"|"heavy"|"regen"|null, value]] }
+//   credits?: { [playerId]: { t: [...], n: [...] } }
+//   assists?: { [playerId]: { t: [...], n: [...] } }       // running total
 // }
 import { isSidearm } from "./agents-data.js";
 
@@ -26,7 +30,7 @@ export function normalize(raw) {
   r.events.sort((a, b) => a.t - b.t);
   r.rounds.sort((a, b) => a.index - b.index);
   r.duration = Math.max(...r.rounds.map(x => x.end));
-  r.vitals ||= {}; r.ult ||= {}; r.loadout ||= {};
+  r.vitals ||= {}; r.ult ||= {}; r.loadout ||= {}; r.inv ||= {}; r.armor ||= {}; r.credits ||= {}; r.assists ||= {};
   r.hasHp = Object.keys(r.vitals).length > 0 || Object.values(r.tracks).some(tr => tr.hp.length > 0);
   return r;
 }
@@ -130,7 +134,11 @@ function lastAt(t, vals, time, dflt) { const i = idx(t, time); return i < 0 ? df
 
 export function hpAt(replay, id, time) {
   const v = replay.vitals[id];
-  if (v) return lastAt(v.t, v.hp, time, 100);
+  if (v) {
+    // Everyone spawns at full health; a reading from an earlier round doesn't carry over.
+    const i = idx(v.t, time);
+    return i < 0 || v.t[i] < roundAt(replay, time).start ? 100 : v.hp[i];
+  }
   const tr = replay.tracks[id];
   return tr && tr.hp.length ? lastAt(tr.t, tr.hp, time, 100) : 100;
 }
@@ -140,9 +148,35 @@ export function ultAt(replay, id, time) {
   return u ? lastAt(u.t, u.n, time, 0) : null;
 }
 
-// The gun to show for a player: the last primary they switched to since their last death,
-// otherwise the last sidearm.
+export function creditsAt(replay, id, time) {
+  const u = replay.credits[id];
+  return u ? lastAt(u.t, u.n, time, null) : null;
+}
+
+export function assistsAt(replay, id, time) {
+  const u = replay.assists[id];
+  return u ? lastAt(u.t, u.n, time, 0) : null;
+}
+
+// Armour worn at `time`: { kind, value }, or null when none (never bought, broken, sold).
+export function armorAt(replay, id, time) {
+  const rows = replay.armor[id];
+  if (!rows) return null;
+  let cur = null;
+  for (const r of rows) { if (r[0] > time) break; cur = r; }
+  return cur && cur[1] ? { kind: cur[1], value: cur[2] } : null;
+}
+
+// The gun to show for a player: their primary if they carry one, otherwise their sidearm.
+// Where the replay lists what each player carries, that follows buys, sells and pickups;
+// otherwise fall back to the last primary they switched to since their last death.
 export function weaponAt(replay, id, time) {
+  const held = replay.inv[id];
+  if (held) {
+    let cur = null;
+    for (const r of held) { if (r[0] > time) break; cur = r; }
+    return cur ? cur[1] || cur[2] : null;
+  }
   const lo = replay.loadout[id];
   if (!lo) return null;
   let died = -Infinity;

@@ -64,6 +64,16 @@ pub fn extract(bytes: &[u8]) -> Result<String, String> {
     let mut life: Vec<[i64; 4]> = Vec::new();
     // One LifeChangeEvents element arrives as separate member rows; pair them.
     let mut pending: HashMap<(u32, String), (Option<u32>, Option<f64>)> = HashMap::new();
+    // Economy and inventory: credits and assists per player state, who holds each
+    // gun and armour actor, and when those actors go away (sold, used up, round over).
+    let mut money: Vec<[u32; 3]> = Vec::new(); // [t, player_state, credits]
+    let mut assists: Vec<[u32; 3]> = Vec::new(); // [t, player_state, assists]
+    let mut armor_kinds: BTreeMap<u32, &'static str> = BTreeMap::new();
+    let mut gun_own: Vec<[u32; 3]> = Vec::new(); // [t, gun, owner actor]
+    let mut armor_own: Vec<[u32; 3]> = Vec::new(); // [t, armour, owner actor]
+    let mut armor_break: Vec<[u32; 2]> = Vec::new(); // [t, armour]
+    let mut armor_life: Vec<[i64; 3]> = Vec::new(); // [t, armour, value * 10] (regen shield)
+    let mut closed: Vec<[u32; 2]> = Vec::new(); // [t, gun or armour actor]
 
     let summary = ReplayReader::new().read(bytes, |event| -> Result<(), String> {
         match event {
@@ -77,6 +87,23 @@ pub fn extract(bytes: &[u8]) -> Result<String, String> {
                         if cp.contains("/Equippables/Guns/") {
                             gun_classes.insert(a.actor_net_guid, cp.clone());
                         }
+                        let kind = if cp.contains("HeavyArmorItem") {
+                            Some("heavy")
+                        } else if cp.contains("LightArmorItem") {
+                            Some("light")
+                        } else if cp.contains("PlasmaArmorItem") {
+                            Some("regen")
+                        } else {
+                            None
+                        };
+                        if let Some(k) = kind {
+                            armor_kinds.insert(a.actor_net_guid, k);
+                        }
+                    }
+                    if a.event == "close"
+                        && (gun_classes.contains_key(&a.actor_net_guid) || armor_kinds.contains_key(&a.actor_net_guid))
+                    {
+                        closed.push([a.time_ms, a.actor_net_guid]);
                     }
                 }
                 for f in rec.fields {
@@ -95,9 +122,38 @@ pub fn extract(bytes: &[u8]) -> Result<String, String> {
                         }
                         Some("Owner") => {
                             if let Some(v) = f.value_i64 {
-                                if classes.get(&f.actor_net_guid).is_some_and(|c| c.contains("BombEquippable")) {
-                                    owners.push([i64::from(f.time_ms), i64::from(f.actor_net_guid), v]);
+                                let g = f.actor_net_guid;
+                                if classes.get(&g).is_some_and(|c| c.contains("BombEquippable")) {
+                                    owners.push([i64::from(f.time_ms), i64::from(g), v]);
+                                } else if gun_classes.contains_key(&g) {
+                                    gun_own.push([f.time_ms, g, v.max(0) as u32]);
+                                } else if armor_kinds.contains_key(&g) {
+                                    armor_own.push([f.time_ms, g, v.max(0) as u32]);
                                 }
+                            }
+                        }
+                        Some("Money") => {
+                            if let Some(v) = f.value_i64 {
+                                money.push([f.time_ms, f.actor_net_guid, v.max(0) as u32]);
+                            }
+                        }
+                        Some("AggregateAssists") => {
+                            if let Some(v) = f.value_i64 {
+                                assists.push([f.time_ms, f.actor_net_guid, v.max(0) as u32]);
+                            }
+                        }
+                        Some("OnArmorBreak") => {
+                            if armor_kinds.contains_key(&f.actor_net_guid) {
+                                armor_break.push([f.time_ms, f.actor_net_guid]);
+                            }
+                        }
+                        Some("MulticastNotifySetLife.NewLife") => {
+                            if let (Some(v), true) = (f.value_f64, armor_kinds.contains_key(&f.actor_net_guid)) {
+                                armor_life.push([
+                                    i64::from(f.time_ms),
+                                    i64::from(f.actor_net_guid),
+                                    (v * 10.0).round() as i64,
+                                ]);
                             }
                         }
                         Some("NumUltimatePoints") => {
@@ -215,19 +271,29 @@ pub fn extract(bytes: &[u8]) -> Result<String, String> {
         .collect();
 
     // Only the guns someone actually held.
-    let held: std::collections::BTreeSet<u32> = equips.iter().map(|e| e[2]).collect();
+    let mut held: std::collections::BTreeSet<u32> = equips.iter().map(|e| e[2]).collect();
+    held.extend(gun_own.iter().map(|e| e[1]));
     let guns: BTreeMap<String, String> = gun_classes
         .into_iter()
         .filter(|(k, _)| held.contains(k))
         .map(|(k, v)| (k.to_string(), v))
         .collect();
     equips.retain(|e| guns.contains_key(&e[2].to_string()));
+    let armor: BTreeMap<String, &str> = armor_kinds.into_iter().map(|(k, v)| (k.to_string(), v)).collect();
 
     Ok(json!({
         "guns": guns,
         "equips": equips,
         "ult": ult,
         "life": life,
+        "money": money,
+        "assists": assists,
+        "gunOwn": gun_own,
+        "armor": armor,
+        "armorOwn": armor_own,
+        "armorBreak": armor_break,
+        "armorLife": armor_life,
+        "closed": closed,
         "meta": meta,
         "classes": classes,
         "spawned": spawned,

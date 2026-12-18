@@ -1,3 +1,4 @@
+import { isSidearm } from "./agents-data.js";
 // Turns the WASM parser's raw extraction (wasm/src/lib.rs) into replay schema v1.
 // Pure functions only, so it runs in the worker and in Node tests alike.
 
@@ -228,6 +229,85 @@ export function buildReplay(raw, opts = {}) {
   }
   for (const id in loadout) loadout[id].sort((a, b) => a[0] - b[0]);
 
+  // --- What each player carries: every gun and armour item names the body holding it,
+  // and the item goes away when it's sold, used up or the round resets. Replaying those
+  // changes in order follows buys, sells, rebuys, drops and pickups.
+  const ownerPid = o => (pawnOwner.has(o) ? pid(pawnOwner.get(o)) : null);
+  const steps = []; // [t, kind, item, owner?]
+  for (const [t, g, o] of raw.gunOwn || []) steps.push([t, "gun", g, o]);
+  for (const [t, a, o] of raw.armorOwn || []) steps.push([t, "armor", a, o]);
+  for (const [t, x] of raw.closed || []) steps.push([t, "close", x]);
+  for (const [t, a] of raw.armorBreak || []) steps.push([t, "break", a]);
+  steps.sort((x, y) => x[0] - y[0]);
+  const armorKind = raw.armor || {}, guns = raw.guns || {};
+  const holder = new Map(); // item -> [pid, since]
+  const broken = new Set();
+  const inv = {}, armorHeld = {};
+  const lastInv = {}, lastArm = {};
+  const snapshot = (id, t) => {
+    let primary = null, side = null, pT = -1, sT = -1, arm = null, aT = -1;
+    for (const [item, [who, since]] of holder) {
+      if (who !== id) continue;
+      if (armorKind[item]) { if (!broken.has(item) && since > aT) { arm = item; aT = since; } continue; }
+      const key = gunKey(guns[item]); if (!key) continue;
+      if (isSidearm(key)) { if (since > sT) { side = key; sT = since; } }
+      else if (since > pT) { primary = key; pT = since; }
+    }
+    const k1 = `${primary}|${side}`;
+    if (lastInv[id] !== k1) { lastInv[id] = k1; (inv[id] ??= []).push([t, primary, side]); }
+    if (lastArm[id] !== arm) { lastArm[id] = arm; (armorHeld[id] ??= []).push([t, arm]); }
+  };
+  for (let i = 0; i < steps.length;) {
+    const t = steps[i][0], touched = new Set();
+    for (; i < steps.length && steps[i][0] === t; i++) {
+      const [, kind, item, o] = steps[i];
+      const prev = holder.get(item);
+      if (prev) touched.add(prev[0]);
+      if (kind === "close") { holder.delete(item); broken.delete(item); continue; }
+      if (kind === "break") { broken.add(item); continue; }
+      const who = ownerPid(o);
+      if (!who) { holder.delete(item); continue; }
+      if (!prev || prev[0] !== who) { holder.set(item, [who, t]); broken.delete(item); }
+      touched.add(who);
+    }
+    for (const id of touched) snapshot(id, t / 1000);
+  }
+  // Round resets drop and re-give items within a fraction of a second; skip those blips.
+  const steady = rows => rows.filter((r, j) => !(rows[j + 1] && rows[j + 1][0] - r[0] < 0.3));
+  for (const id in inv) inv[id] = steady(inv[id]);
+  for (const id in armorHeld) armorHeld[id] = steady(armorHeld[id]);
+  // Armour value: full when bought, then whatever its damage section reports.
+  const FULL = { light: 25, heavy: 50, regen: 25 };
+  const armorVals = new Map(); // armour item -> [[t, value]]
+  const addVal = (item, t, v) => { let r = armorVals.get(item); if (!r) armorVals.set(item, r = []); r.push([t, v]); };
+  for (const [t, , sec, v10] of raw.life || []) if (armorKind[sec - 2]) addVal(sec - 2, t / 1000, v10 / 10);
+  for (const [t, a, v10] of raw.armorLife || []) if (armorKind[a]) addVal(a, t / 1000, v10 / 10);
+  for (const r of armorVals.values()) r.sort((x, y) => x[0] - y[0]);
+  const armor = {};
+  for (const id in armorHeld) {
+    const rows = [];
+    for (let j = 0; j < armorHeld[id].length; j++) {
+      const [t0, item] = armorHeld[id][j], t1 = armorHeld[id][j + 1]?.[0] ?? Infinity;
+      if (item == null) { rows.push([t0, null, 0]); continue; }
+      const kind = armorKind[item];
+      rows.push([t0, kind, FULL[kind]]);
+      for (const [t, v] of armorVals.get(item) || []) if (t > t0 && t < t1) rows.push([t, kind, Math.max(0, Math.round(v))]);
+    }
+    armor[id] = rows;
+  }
+
+  // --- Credits and assists, on the player state.
+  const series = rows => {
+    const out = {};
+    for (const [t, ps, n] of rows || []) {
+      if (!playerIds.includes(ps)) continue;
+      const u = out[pid(ps)] ??= { t: [], n: [] };
+      u.t.push(t / 1000); u.n.push(n);
+    }
+    return out;
+  };
+  const credits = series(raw.money), assists = series(raw.assists);
+
   const mapName = String(meta.map || "").split("/").pop() || "Unknown map";
   return {
     version: 1, source: "vrf",
@@ -235,6 +315,6 @@ export function buildReplay(raw, opts = {}) {
     map: { name: mapName, coord: "game", mapUrl: meta.map },
     teams: { A: { name: "Left team" }, B: { name: "Right team" } },
     players, rounds, tracks, events, utility: [],
-    vitals, ult, loadout,
+    vitals, ult, loadout, inv, armor, credits, assists,
   };
 }

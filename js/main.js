@@ -1,4 +1,4 @@
-import { normalize, eventsIn, isDead, stateAt, score, roleOf, kdAt, roundClock, ultAt, weaponAt } from "./replay.js";
+import { normalize, eventsIn, isDead, stateAt, score, roleOf, kdAt, roundClock, ultAt, weaponAt, creditsAt, assistsAt, armorAt } from "./replay.js";
 import { ULT_COST, GUNS } from "./agents-data.js";
 import { sampleMatch } from "./sample.js";
 import { makeRenderer } from "./render.js";
@@ -15,6 +15,10 @@ const ICON = {
   def: `<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 2 20 5v6.2c0 5-3.4 9.4-8 10.8-4.6-1.4-8-5.8-8-10.8V5z"/><path d="M12 4.2v15.6c3.4-1.3 6-4.8 6-8.6V6.4z" fill="#0008"/></svg>`,
 };
 const ROLE_NAME = { atk: "Attack", def: "Defense" };
+// Small card icons: armour (shield) and credits.
+const ARMOR_ICON = `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2 20 5v6.2c0 5-3.4 9.4-8 10.8-4.6-1.4-8-5.8-8-10.8V5z"/></svg>`;
+const CREDIT_ICON = `<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8.5" fill="none" stroke="currentColor" stroke-width="2.6"/><path d="M12 7.5v9" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"/></svg>`;
+const ARMOR_NAME = { light: "Light armor", heavy: "Heavy armor", regen: "Regen shield" };
 const fmt = s => { s = Math.max(0, s); return `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, "0")}`; };
 
 function toast(msg, ms = 6000) {
@@ -88,8 +92,8 @@ function buildRoster() {
       const ic = S.view.icons?.[p.agent];
       c.innerHTML = `<div class="por">${ic ? `<img src="${ic.src}" alt="">` : `<span class="ini"></span>`}</div>
         <div class="info"><div class="row1"><span class="nm"></span><span class="kd"></span></div>
-        <div class="hpline"><div class="bar"><i></i></div><span class="hp"></span></div>
-        <div class="row3"><span class="gun"><img alt="" hidden><span class="gn"></span></span><span class="st"></span></div></div>
+        <div class="hpline"><div class="bar"><i></i></div><span class="hp"></span><span class="arm" hidden>${ARMOR_ICON}<b></b></span></div>
+        <div class="row3"><span class="gun"><img alt="" hidden><span class="gn"></span><span class="st"></span></span><span class="cr" hidden title="Credits">${CREDIT_ICON}<b></b></span></div></div>
         <div class="ult" title="Ultimate points">${ultOrb(ULT_COST[p.agent] || 8, ic?.ult)}</div>`;
       if (!ic) c.querySelector(".ini").textContent = p.agent.slice(0, 2);
       c.querySelector(".nm").textContent = p.name;
@@ -143,12 +147,21 @@ function updateUI() {
     // A body reads 0 before its first spawn; alive and 0 means not reported yet.
     const st = stateAt(R, id, S.time), raw = st ? Math.round(st.hp) : 0, hp = dead ? 0 : raw > 0 ? raw : 100;
     const k = kd[id] || { k: 0, d: 0 };
-    const pts = ultAt(R, id, S.time), gun = weaponAt(R, id, S.time);
-    const key = `${dead}|${hp}|${k.k}|${k.d}|${pts}|${gun}`;
+    const pts = ultAt(R, id, S.time), gun = dead ? null : weaponAt(R, id, S.time);
+    const cr = creditsAt(R, id, S.time), as = assistsAt(R, id, S.time), arm = dead ? null : armorAt(R, id, S.time);
+    const key = `${dead}|${hp}|${k.k}|${k.d}|${as}|${pts}|${gun}|${cr}|${arm?.kind}|${arm?.value}`;
     if (c.dataset.key === key) continue;
     c.dataset.key = key;
     c.classList.toggle("dead", dead);
-    c.querySelector(".kd").innerHTML = `${k.k} <small>/</small> ${k.d}`;
+    c.querySelector(".kd").innerHTML = `${k.k} <small>/</small> ${k.d}` + (as == null ? "" : ` <small>/</small> ${as}`);
+    c.querySelector(".kd").title = as == null ? "Kills / deaths" : "Kills / deaths / assists";
+    // Armour beside health, and credits on the bottom row.
+    const armEl = c.querySelector(".arm");
+    armEl.hidden = !arm;
+    if (arm) { armEl.className = `arm ${arm.kind}`; armEl.querySelector("b").textContent = arm.value; armEl.title = `${ARMOR_NAME[arm.kind]}: ${arm.value}`; }
+    const crEl = c.querySelector(".cr");
+    crEl.hidden = cr == null;
+    if (cr != null) crEl.querySelector("b").textContent = cr.toLocaleString("en-US");
     c.querySelector(".bar i").style.width = (R.hasHp ? hp : dead ? 0 : 100) + "%";
     c.querySelector(".hp").textContent = dead ? "Dead" : R.hasHp ? hp : "Alive";
     let killer = "";

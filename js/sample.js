@@ -160,8 +160,24 @@ export function sampleMatch() {
     u.t.push(e.t); u.n.push(Math.min(COST[p.agent], u.n[u.n.length - 1] + 1));
   }
 
+  // Made-up economy: start the round with credits, spend during the buy phase, armour on.
+  const credits = {}, armor = {};
+  players.forEach((p, k) => {
+    const c = credits[p.id] = { t: [], n: [] }, a = armor[p.id] = [];
+    for (const r of rounds) {
+      const bank = r.index === 0 ? 800 : 3000 + ((k * 700 + r.index * 450) % 3200);
+      const kind = r.index === 0 ? (k % 2 ? "light" : null) : bank > 4000 ? "heavy" : "light";
+      const spend = r.index === 0 ? (kind ? 400 : 300) : Math.min(bank - 100, 2900 + (kind === "heavy" ? 1000 : 400));
+      c.t.push(r.start, r.start + 4 + k); c.n.push(bank, bank - spend);
+      a.push([r.start, null, 0]);
+      if (kind) a.push([r.start + 4 + k, kind, kind === "heavy" ? 50 : 25]);
+    }
+  });
+  for (const e of events) if (e.type === "kill" && armor[e.victim]) armor[e.victim].push([e.t, null, 0]);
+  for (const id in armor) armor[id].sort((x, y) => x[0] - y[0]);
+
   return {
-    version: 1, source: "sample", loadout, ult,
+    version: 1, source: "sample", loadout, ult, credits, armor,
     map: { name: "Demo arena", coord: "uv" },
     teams: { A: { name: "Left team" }, B: { name: "Right team" } },
     players, rounds, tracks, events, utility,
