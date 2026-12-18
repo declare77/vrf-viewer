@@ -51,6 +51,7 @@ font-size:clamp(13px,1.05vw,18px)}
 .card .por img{width:100%;height:100%;object-fit:cover}
 .card .por .ini{font-weight:800;font-size:1.6em}
 .card .info{flex:1;min-width:0;display:flex;flex-direction:column;justify-content:center;gap:.45em;padding:0 .8em}
+.card .info:has(.abil:not([hidden])){gap:.28em;padding-top:.3em;padding-bottom:.3em}
 .card .row1,.card .row3{display:flex;justify-content:space-between;gap:.6em;align-items:center;min-width:0}
 .cards.right .card .row1,.cards.right .card .row3,.cards.right .card .hpline{flex-direction:row-reverse}
 .card .nm{font-weight:800;font-size:1.25em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
@@ -174,7 +175,7 @@ border:1px solid #b48cff66;color:#e6dcff;font:700 12px system-ui;padding:4px 10p
 .card .abil{display:flex;gap:.9em;align-items:flex-start}
 .cards.right .card .abil{flex-direction:row-reverse}
 .card .ab{display:flex;flex-direction:column;align-items:center;gap:3px;--p:0%}
-.card .ab .ic{position:relative;width:1.7em;height:1.7em;display:flex;align-items:center;justify-content:center}
+.card .ab .ic{position:relative;width:1.45em;height:1.45em;display:flex;align-items:center;justify-content:center}
 .card .ab .ic img{width:100%;height:100%;object-fit:contain}
 .card .ab .lt{font-size:.7em;font-weight:800;color:var(--muted);text-transform:uppercase}
 .card .ab .cdn{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;font:800 .78em system-ui;color:#fff;
@@ -183,7 +184,7 @@ text-shadow:0 0 3px #000,0 0 2px #000}
 .card .ab.cool .ic::before{content:"";position:absolute;inset:-2px;border-radius:50%;
 background:conic-gradient(#ffffffb0 var(--p),#ffffff1a 0);-webkit-mask:radial-gradient(circle,transparent 62%,#000 64%);mask:radial-gradient(circle,transparent 62%,#000 64%)}
 .card .ab.unknown .ic img{opacity:.6}
-.card .pips{display:flex;gap:2px;height:3px}
+.card .pips{display:flex;gap:2px;height:3px;flex:none}
 .card .pips i{width:.55em;height:3px;border-radius:1px;background:#ffffff2e}
 .card .pips i.on{background:#fff}
 @media (max-height:720px){.card .abil{display:none}}
