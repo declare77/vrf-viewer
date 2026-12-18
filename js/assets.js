@@ -74,13 +74,12 @@ export async function weaponInfo() {
   return out;
 }
 
-// The spike's own icon from the game's assets (game mode equippables), or null.
+// The spike's own icon: the game shows it as the Standard game mode's icon.
 let spikeP = null;
 export function spikeIcon() {
-  spikeP ??= getJSON(`${API}/gamemodes/equippables`).catch(() => []).then(list => {
-    const e = (list || []).find(x => /spike|bomb/i.test(`${x.displayName} ${x.category} ${x.assetPath}`));
-    const src = e && (e.killStreamIcon || e.displayIcon);
-    return src ? loadImage(src) : null;
+  spikeP ??= getJSON(`${API}/gamemodes`).catch(() => []).then(list => {
+    const e = (list || []).find(x => x.uuid === "96bd3920-4f36-d026-2b28-c683eb0bcac5" || x.displayName === "Standard");
+    return e?.displayIcon ? loadImage(e.displayIcon) : null;
   });
   return spikeP;
 }
