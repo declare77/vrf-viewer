@@ -1,5 +1,5 @@
-import { stateAt, trail, isDead, eventsIn, roleColor, placedAt, placedStyle, placedHealth, placedAbility } from "./replay.js?v=20261218h";
-import { ARENA } from "./sample.js?v=20261218h";
+import { stateAt, trail, isDead, eventsIn, roleColor, placedAt, placedStyle, placedHealth, placedAbility } from "./replay.js?v=20261218i";
+import { ARENA } from "./sample.js?v=20261218i";
 
 export function makeRenderer(canvas) {
   const ctx = canvas.getContext("2d");
@@ -117,27 +117,9 @@ export function makeRenderer(canvas) {
       }
     }
 
-    // Spike
     const rEv = eventsIn(replay, round.start, time);
     const plant = rEv.find(e => e.type === "plant");
     const over = rEv.find(e => e.type === "defuse" || e.type === "detonate");
-    if (plant && plant.x != null && !(over?.type === "detonate")) {
-      // Planted spike: a pulsing diamond while it ticks, a steady grey one once defused.
-      const [x, y] = px(plant.x, plant.y), live = !over, s = (live ? 0.016 + 0.004 * Math.sin(time * 8) : 0.014) * S;
-      if (live) { const k = (time * 0.8) % 1; ctx.strokeStyle = `rgba(255,70,85,${0.8 * (1 - k)})`; ctx.lineWidth = 0.004 * S;
-        ctx.beginPath(); ctx.arc(x, y, s * (1 + 2.5 * k), 0, 7); ctx.stroke(); }
-      if (view.spike) { // the game's own spike icon, greyed once defused
-        const w = 0.034 * S, h = w * view.spike.height / view.spike.width;
-        ctx.fillStyle = "#0f1419d9"; ctx.strokeStyle = live ? "#ff4655" : "#8a939c"; ctx.lineWidth = 0.003 * S;
-        ctx.beginPath(); ctx.arc(x, y, w * 0.62, 0, 7); ctx.fill(); ctx.stroke();
-        ctx.save(); if (!live) ctx.globalAlpha = 0.5;
-        ctx.drawImage(view.spike, x - w / 2, y - h / 2, w, h); ctx.restore();
-      } else {
-        ctx.fillStyle = live ? "#ff4655" : "#8a939c"; ctx.strokeStyle = "#fff"; ctx.lineWidth = 0.003 * S; ctx.beginPath();
-        ctx.moveTo(x, y - s); ctx.lineTo(x + s, y); ctx.lineTo(x, y + s); ctx.lineTo(x - s, y); ctx.closePath(); ctx.fill(); ctx.stroke();
-      }
-    }
-
     // Death markers
     for (const e of rEv) {
       if (e.type !== "kill" || e.x == null) continue;
@@ -181,6 +163,24 @@ export function makeRenderer(canvas) {
       ctx.lineTo(x + Math.cos(ang) * R * 1.6, y + Math.sin(ang) * R * 1.6); ctx.stroke();
       if (opts.names) { ctx.fillStyle = "#fff"; ctx.font = `600 ${0.016 * S}px system-ui`; ctx.textAlign = "center";
         ctx.textBaseline = "top"; ctx.fillText(p.name, x, y + R * 1.3); }
+    }
+
+    // Spike, on top of the players so it's never hidden by the planter
+    if (plant && plant.x != null && !(over?.type === "detonate")) {
+      // Planted spike: a pulsing diamond while it ticks, a steady grey one once defused.
+      const [x, y] = px(plant.x, plant.y), live = !over, s = (live ? 0.016 + 0.004 * Math.sin(time * 8) : 0.014) * S;
+      if (live) { const k = (time * 0.8) % 1; ctx.strokeStyle = `rgba(255,70,85,${0.8 * (1 - k)})`; ctx.lineWidth = 0.004 * S;
+        ctx.beginPath(); ctx.arc(x, y, s * (1 + 2.5 * k), 0, 7); ctx.stroke(); }
+      if (view.spike) { // the game's own spike icon, greyed once defused
+        const w = 0.034 * S, h = w * view.spike.height / view.spike.width;
+        ctx.fillStyle = "#0f1419d9"; ctx.strokeStyle = live ? "#ff4655" : "#8a939c"; ctx.lineWidth = 0.003 * S;
+        ctx.beginPath(); ctx.arc(x, y, w * 0.62, 0, 7); ctx.fill(); ctx.stroke();
+        ctx.save(); if (!live) ctx.globalAlpha = 0.5;
+        ctx.drawImage(view.spike, x - w / 2, y - h / 2, w, h); ctx.restore();
+      } else {
+        ctx.fillStyle = live ? "#ff4655" : "#8a939c"; ctx.strokeStyle = "#fff"; ctx.lineWidth = 0.003 * S; ctx.beginPath();
+        ctx.moveTo(x, y - s); ctx.lineTo(x + s, y); ctx.lineTo(x, y + s); ctx.lineTo(x - s, y); ctx.closePath(); ctx.fill(); ctx.stroke();
+      }
     }
   }
 
