@@ -73,3 +73,14 @@ export async function weaponInfo() {
   }
   return out;
 }
+
+// The spike's own icon from the game's assets (game mode equippables), or null.
+let spikeP = null;
+export function spikeIcon() {
+  spikeP ??= getJSON(`${API}/gamemodes/equippables`).catch(() => []).then(list => {
+    const e = (list || []).find(x => /spike|bomb/i.test(`${x.displayName} ${x.category} ${x.assetPath}`));
+    const src = e && (e.killStreamIcon || e.displayIcon);
+    return src ? loadImage(src) : null;
+  });
+  return spikeP;
+}

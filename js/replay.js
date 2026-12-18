@@ -18,7 +18,7 @@
 //   assists?: { [playerId]: { t: [...], n: [...] } }       // running total
 //   abilities?: { [playerId]: { [abilityClass]: { res: { t, n }, cd: [[start, end|null]] } } }
 // }
-import { isSidearm, ULT_COST, ABILITIES, buySeconds, OT_START, drawVotesNeeded } from "./agents-data.js?v=20261218f";
+import { isSidearm, ULT_COST, ABILITIES, buySeconds, OT_START, drawVotesNeeded } from "./agents-data.js?v=20261218g";
 
 export function normalize(raw) {
   if (!raw || raw.version !== 1) throw new Error("Unsupported replay data (expected version 1).");
@@ -331,4 +331,54 @@ export function abilitiesAt(replay, id, time) {
       out.kills = { have: Math.min(s.kills, ownKills(out.lastUse)), need: s.kills };
     return out;
   });
+}
+
+// ---- Placed abilities on the map -------------------------------------------------------
+// Sizes are in game units (1 m = 100). They are typical sizes, not read from the replay.
+const PLACED_STYLE = [
+  [/SonarPing/, { kind: "pulse", r: 3000 }],
+  [/SonarBolt/, { kind: "scan", r: 3000 }],
+  [/RevealDart/, { kind: "scan", r: 600 }],
+  [/Explosion|Burst/, { kind: "burst", r: 400 }],
+  [/Smoke/, { kind: "smoke", r: 410 }],
+  [/^Patch_|Molotov|Fire|Decay|Poison|Acid/, { kind: "area", r: 450 }],
+  [/Wall/, { kind: "wall", r: 500 }],
+];
+const SMOKE_R = { Wushu: 335 };
+export function placedStyle(p) {
+  if (p._st) return p._st;
+  const hit = PLACED_STYLE.find(([re]) => re.test(p.cls));
+  const st = { kind: "icon", r: 0, ...(hit ? hit[1] : {}) };
+  if (st.kind === "smoke" && SMOKE_R[p.code]) st.r = SMOKE_R[p.code];
+  return (p._st = st);
+}
+// What's on the ground at `time` in this round: started this round, not yet gone.
+export function placedAt(replay, round, time) {
+  const out = [];
+  for (const p of replay.placed || []) {
+    if (p.t0 > time) break;
+    if (p.t0 < round.start - 0.5 || p.code === "Bomb" || /^Pawn_/.test(p.cls)) continue;
+    const end = p.t1 ?? round.end;
+    if (time <= Math.min(end, round.end)) out.push(p);
+  }
+  return out;
+}
+// Health now, and the most it was seen at, when the replay reports damage to it.
+export function placedHealth(p, time) {
+  if (!p.life) return null;
+  let hp = null, max = 0;
+  for (const [t, v] of p.life) { max = Math.max(max, v); if (t <= time) hp = v; }
+  return hp == null ? null : { hp, max: Math.max(max, /Barrier|Sage|Thorne/.test(p.cls) ? 600 : 0) };
+}
+// Which of the thrower's abilities made it: the ability whose class sits in the same folder.
+export function placedAbility(replay, p) {
+  if (p._ab !== undefined) return p._ab;
+  const letter = (p.folder.match(/^Ability_(\w)/) || [])[1];
+  const owner = p.by && replay.byId[p.by];
+  let name = null;
+  if (owner && letter && letter !== "X") {
+    const slot = abilitySlots(replay, p.by).find(s => s.cls && s.cls.includes(`_${p.code}_${letter}_`));
+    name = slot?.name || null;
+  }
+  return (p._ab = { agent: owner?.agent || null, ult: letter === "X", name, team: owner?.team || null });
 }

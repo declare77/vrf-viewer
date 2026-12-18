@@ -1,9 +1,18 @@
-import { stateAt, trail, isDead, eventsIn, roleColor } from "./replay.js?v=20261218f";
-import { ARENA } from "./sample.js?v=20261218f";
+import { stateAt, trail, isDead, eventsIn, roleColor, placedAt, placedStyle, placedHealth, placedAbility } from "./replay.js?v=20261218g";
+import { ARENA } from "./sample.js?v=20261218g";
 
 export function makeRenderer(canvas) {
   const ctx = canvas.getContext("2d");
   let S = 800;
+  // Ability icons drawn on the map, loaded once each.
+  const imgs = new Map();
+  const icon = src => {
+    if (!src) return null;
+    let im = imgs.get(src);
+    if (!im) { im = new Image(); im.crossOrigin = "anonymous"; im.src = src; imgs.set(src, im); }
+    return im.complete && im.naturalWidth ? im : null;
+  };
+  const sq = x => String(x || "").toLowerCase().replace(/[^a-z]/g, "");
 
   function resize() {
     const box = canvas.parentElement.getBoundingClientRect();
@@ -58,14 +67,75 @@ export function makeRenderer(canvas) {
       }
     }
 
+    // Placed abilities: smokes, fire, traps, darts and the rest, with their icon, their
+    // area and their real lifetime; a health bar when the replay reports damage to them.
+    const unit = (x, y, r) => { const [a, b] = px(x, y), [c, d] = px(x + r, y); return Math.hypot(c - a, d - b); };
+    const onMap = placedAt(replay, round, time);
+    for (const pass of [0, 1]) for (const p of onMap) {
+      const st = placedStyle(p), ab = placedAbility(replay, p);
+      const [x, y] = px(p.x, p.y), col = ab.team ? COL[ab.team] : "#ffffff", age = time - p.t0;
+      if (pass === 0) { // areas first, so every icon sits on top
+        const r = unit(p.x, p.y, st.r);
+        if (st.kind === "smoke") {
+          ctx.fillStyle = "#c9d2dcb8"; ctx.beginPath(); ctx.arc(x, y, r, 0, 7); ctx.fill();
+          ctx.strokeStyle = col; ctx.lineWidth = 0.003 * S; ctx.stroke();
+        } else if (st.kind === "area") {
+          ctx.fillStyle = /Slow/.test(p.cls) ? "#7fd3ff55" : /Decay/.test(p.cls) ? "#d38bff55" : "#ff8a3d66";
+          ctx.beginPath(); ctx.arc(x, y, r, 0, 7); ctx.fill();
+        } else if (st.kind === "scan") {
+          ctx.fillStyle = col + "14"; ctx.strokeStyle = col + "aa"; ctx.lineWidth = 0.0025 * S; ctx.setLineDash([0.008 * S, 0.006 * S]);
+          ctx.beginPath(); ctx.arc(x, y, r, 0, 7); ctx.fill(); ctx.stroke(); ctx.setLineDash([]);
+        } else if (st.kind === "pulse") {
+          const life = Math.max(0.5, (p.t1 ?? p.t0 + 2) - p.t0), k = Math.min(1, age / life);
+          ctx.strokeStyle = `rgba(255,255,255,${0.7 * (1 - k)})`; ctx.lineWidth = 0.004 * S;
+          ctx.beginPath(); ctx.arc(x, y, r * k, 0, 7); ctx.stroke();
+        } else if (st.kind === "burst") {
+          const k = Math.min(1, age / 1.5);
+          ctx.fillStyle = `rgba(255,220,120,${0.45 * (1 - k)})`; ctx.beginPath(); ctx.arc(x, y, r, 0, 7); ctx.fill();
+        } else if (st.kind === "wall" && p.yaw != null) {
+          // Facing is recorded at spawn; the wall runs across it.
+          const a = (p.yaw + 90) * Math.PI / 180, h = st.r;
+          const [x1, y1] = px(p.x + Math.cos(a) * h, p.y + Math.sin(a) * h), [x2, y2] = px(p.x - Math.cos(a) * h, p.y - Math.sin(a) * h);
+          ctx.strokeStyle = col + "dd"; ctx.lineWidth = 0.008 * S; ctx.lineCap = "round";
+          ctx.beginPath(); ctx.moveTo(x1, y1); ctx.lineTo(x2, y2); ctx.stroke();
+        }
+        continue;
+      }
+      if (st.kind === "pulse" || st.kind === "burst") continue;
+      // Icon in a small team-coloured disc.
+      const ic = view.icons?.[ab.agent], src = ab.ult ? ic?.ult : ab.name && ic?.abil?.[sq(ab.name)]?.src;
+      const im = icon(src), d = 0.013 * S;
+      ctx.fillStyle = "#0f1419d9"; ctx.strokeStyle = col; ctx.lineWidth = 0.0025 * S;
+      ctx.beginPath(); ctx.arc(x, y, d, 0, 7); ctx.fill(); ctx.stroke();
+      if (im) ctx.drawImage(im, x - d * 0.72, y - d * 0.72, d * 1.44, d * 1.44);
+      else { ctx.fillStyle = col; ctx.beginPath(); ctx.arc(x, y, d * 0.35, 0, 7); ctx.fill(); }
+      const hl = placedHealth(p, time);
+      if (hl && hl.max > 0) {
+        const w = d * 2.2, f = Math.max(0, Math.min(1, hl.hp / hl.max));
+        ctx.fillStyle = "#000a"; ctx.fillRect(x - w / 2, y + d * 1.25, w, d * 0.35);
+        ctx.fillStyle = f > 0.5 ? "#7ee081" : f > 0.25 ? "#ffd23f" : "#ff5a5f"; ctx.fillRect(x - w / 2, y + d * 1.25, w * f, d * 0.35);
+      }
+    }
+
     // Spike
     const rEv = eventsIn(replay, round.start, time);
     const plant = rEv.find(e => e.type === "plant");
     const over = rEv.find(e => e.type === "defuse" || e.type === "detonate");
-    if (plant && !over && plant.x != null) {
-      const [x, y] = px(plant.x, plant.y), s = (0.016 + 0.004 * Math.sin(time * 8)) * S;
-      ctx.fillStyle = "#ffd23f"; ctx.beginPath();
-      ctx.moveTo(x, y - s); ctx.lineTo(x + s, y); ctx.lineTo(x, y + s); ctx.lineTo(x - s, y); ctx.closePath(); ctx.fill();
+    if (plant && plant.x != null && !(over?.type === "detonate")) {
+      // Planted spike: a pulsing diamond while it ticks, a steady grey one once defused.
+      const [x, y] = px(plant.x, plant.y), live = !over, s = (live ? 0.016 + 0.004 * Math.sin(time * 8) : 0.014) * S;
+      if (live) { const k = (time * 0.8) % 1; ctx.strokeStyle = `rgba(255,70,85,${0.8 * (1 - k)})`; ctx.lineWidth = 0.004 * S;
+        ctx.beginPath(); ctx.arc(x, y, s * (1 + 2.5 * k), 0, 7); ctx.stroke(); }
+      if (view.spike) { // the game's own spike icon, greyed once defused
+        const w = 0.034 * S, h = w * view.spike.height / view.spike.width;
+        ctx.fillStyle = "#0f1419d9"; ctx.strokeStyle = live ? "#ff4655" : "#8a939c"; ctx.lineWidth = 0.003 * S;
+        ctx.beginPath(); ctx.arc(x, y, w * 0.62, 0, 7); ctx.fill(); ctx.stroke();
+        ctx.save(); if (!live) ctx.globalAlpha = 0.5;
+        ctx.drawImage(view.spike, x - w / 2, y - h / 2, w, h); ctx.restore();
+      } else {
+        ctx.fillStyle = live ? "#ff4655" : "#8a939c"; ctx.strokeStyle = "#fff"; ctx.lineWidth = 0.003 * S; ctx.beginPath();
+        ctx.moveTo(x, y - s); ctx.lineTo(x + s, y); ctx.lineTo(x, y + s); ctx.lineTo(x - s, y); ctx.closePath(); ctx.fill(); ctx.stroke();
+      }
     }
 
     // Death markers
@@ -84,7 +154,7 @@ export function makeRenderer(canvas) {
       if (isDead(replay, p.id, round, time)) continue;
       const st = stateAt(replay, p.id, time);
       if (!st) continue;
-      const [x, y] = px(st.x, st.y), c = COL[p.team], R = 0.015 * S;
+      const [x, y] = px(st.x, st.y), c = COL[p.team], R = 0.012 * S;
 
       if (opts.trails) {
         const tr = trail(replay, p.id, time, 4);

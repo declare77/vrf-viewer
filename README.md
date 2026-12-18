@@ -45,8 +45,15 @@ Any static server, e.g. `npx serve .` then open the printed address.
   agent is in `js/agents-data.js` (patch 13.11); only Chamber, Clove, Jett, Omen, Phoenix,
   Reyna and Sova have been matched against a real replay so far, and other agents' abilities
   are paired by name or charge count (the tooltip says when a name isn't confirmed).
+- Utility on the map: every placed ability (smokes, mollies, slows, walls, traps, tethers,
+  orbs, recon darts and their pulses) is drawn with its ability icon at the spot the replay
+  gives, from the moment it lands until the replay removes it or the round ends. Areas use
+  typical sizes for each kind (the replay gives a position, not a radius); the recon scan
+  ring is about 30 m. When the replay reports damage to an object (walls, Reyna's Leer) a
+  health bar shows it going down.
+- Spike: drawn with the game's own icon where it was planted, pulsing until it's defused.
 - Minimap player: play/pause, ±5 s, previous/next round, 0.5–8× speed, trails, vision
-  cones, kill feed over the map, spike. Keys: space, ← →, [ ].
+  cones, kill feed over the map. Keys: space, ← →, [ ].
 - Save JSON: keeps the minimap data of a parsed replay as a small file you can reopen or share.
 - Sample match (4 rounds on a made-up arena) so the player can be tried without a replay.
 
@@ -58,7 +65,10 @@ Any static server, e.g. `npx serve .` then open the printed address.
 - Health comes from the replay's damage and heal updates.
 - Credits, guns and armour follow every buy, sell, rebuy, drop and pickup, because the replay
   names who holds each gun and armour item and records when it's sold or gone.
-- Not read from real replays yet: utility on the map, and the draw vote itself (the votes
+- Placed utility has been checked on a Haven match with Chamber, Clove, Jett, Omen, Phoenix,
+  Reyna and Sova. Viper's wall and orb and Sage's wall haven't been seen in a replay yet, and a
+  wall's direction is taken from how it faced when it spawned. Drones aren't drawn.
+- Not read from real replays yet: the draw vote itself (the votes
   needed come from the rules; no overtime replay has been checked yet).
 - Each new Valorant patch needs a vrfkit update before its replays open.
 

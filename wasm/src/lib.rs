@@ -44,6 +44,28 @@ fn ability_name(cp: &str) -> Option<String> {
     Some(name.to_string())
 }
 
+/// Placed ability objects (smokes, traps, darts, fire patches, walls) and the planted
+/// spike, as "Codename|AbilityFolder|ShortClass", e.g. "Wraith|Ability_4|Zone_Wraith_4_Smoke".
+fn placed_kind(cp: &str) -> Option<String> {
+    let short = cp.rsplit('/').next()?.rsplit('.').next()?.trim_end_matches("_C");
+    if cp.contains("TimedBomb") {
+        return Some(format!("Bomb||{short}"));
+    }
+    let rest = cp.split("/Characters/").nth(1)?;
+    let wanted = ["GameObject_", "Zone_", "Patch_", "Pawn_"];
+    if !wanted.iter().any(|w| short.starts_with(w)) || short.contains("TrajectoryWarning") {
+        return None;
+    }
+    let mut parts = rest.split('/');
+    let code = parts.next()?;
+    let folder = rest
+        .split('/')
+        .find(|s| s.starts_with("Ability_") || s.starts_with("Passive"))
+        .unwrap_or("");
+    let _ = parts;
+    Some(format!("{code}|{folder}|{short}"))
+}
+
 fn meta_json(meta: &vrfkit::Preamble) -> Value {
     let h = &meta.header;
     json!({
@@ -98,6 +120,13 @@ pub fn extract(bytes: &[u8]) -> Result<String, String> {
     let mut ab_own: Vec<[u32; 3]> = Vec::new(); // [t, ability, owner pawn]
     let mut ab_res: Vec<[u32; 3]> = Vec::new(); // [t, ability, charges]
     let mut ab_cd: Vec<[u32; 3]> = Vec::new(); // [t, ability, 1 on / 0 off]
+    // Placed objects: kind, where and when each appeared and went, who threw it, its health.
+    let mut pl_kind: BTreeMap<u32, String> = BTreeMap::new();
+    let mut pl_live: std::collections::BTreeSet<u32> = std::collections::BTreeSet::new();
+    let mut pl_open: Vec<[i64; 5]> = Vec::new(); // [t, object, x, y, yaw or -999]
+    let mut pl_close: Vec<[u32; 2]> = Vec::new(); // [t, object]
+    let mut pl_inst: Vec<[u32; 2]> = Vec::new(); // [object, thrower pawn]
+    let mut pl_life: Vec<[i64; 3]> = Vec::new(); // [t, object, health x10]
 
     let summary = ReplayReader::new().read(bytes, |event| -> Result<(), String> {
         match event {
@@ -126,6 +155,21 @@ pub fn extract(bytes: &[u8]) -> Result<String, String> {
                         if let Some(name) = ability_name(cp) {
                             ab_classes.insert(a.actor_net_guid, name);
                         }
+                        if let Some(k) = placed_kind(cp) {
+                            pl_kind.insert(a.actor_net_guid, k);
+                        }
+                    }
+                    if pl_kind.contains_key(&a.actor_net_guid) {
+                        let g = a.actor_net_guid;
+                        // Only "close" is a despawn; a re-open after dormancy is the same object.
+                        if a.event == "open" && !pl_live.contains(&g) {
+                            if let (Some(x), Some(y)) = (a.spawn_x, a.spawn_y) {
+                                pl_live.insert(g);
+                                pl_open.push([i64::from(a.time_ms), i64::from(g), x.round() as i64, y.round() as i64, a.spawn_yaw.map_or(-999, |v| v.round() as i64)]);
+                            }
+                        } else if a.event == "close" && pl_live.remove(&g) {
+                            pl_close.push([a.time_ms, g]);
+                        }
                     }
                     if a.event == "close"
                         && (gun_classes.contains_key(&a.actor_net_guid) || armor_kinds.contains_key(&a.actor_net_guid))
@@ -135,6 +179,18 @@ pub fn extract(bytes: &[u8]) -> Result<String, String> {
                 }
                 for f in rec.fields {
                     match f.field_name.as_deref() {
+                        Some(n)
+                            if pl_kind.contains_key(&f.actor_net_guid)
+                                && (n == "Instigator" || n.ends_with(".LifeResult") || n.ends_with(".NewLife")) =>
+                        {
+                            if n == "Instigator" {
+                                if let Some(v) = f.value_i64.filter(|v| *v > 0) {
+                                    pl_inst.push([f.actor_net_guid, v as u32]);
+                                }
+                            } else if let Some(v) = f.value_f64 {
+                                pl_life.push([i64::from(f.time_ms), i64::from(f.actor_net_guid), (v * 10.0).round() as i64]);
+                            }
+                        }
                         Some("SpawnedCharacter") => {
                             if let Ok(Some(o)) = spawned_character_observation(f) {
                                 spawned.push([f.time_ms, o.player_state_net_guid, o.character.net_guid]);
@@ -327,7 +383,19 @@ pub fn extract(bytes: &[u8]) -> Result<String, String> {
         .map(|(k, v)| (k.to_string(), v))
         .collect();
 
+    let used: std::collections::BTreeSet<i64> = pl_open.iter().map(|e| e[1]).collect();
+    let placed: BTreeMap<String, String> = pl_kind
+        .into_iter()
+        .filter(|(k, _)| used.contains(&i64::from(*k)))
+        .map(|(k, v)| (k.to_string(), v))
+        .collect();
+
     Ok(json!({
+        "placed": placed,
+        "plOpen": pl_open,
+        "plClose": pl_close,
+        "plInst": pl_inst,
+        "plLife": pl_life,
         "abilities": abilities,
         "abOwn": ab_own,
         "abRes": ab_res,
