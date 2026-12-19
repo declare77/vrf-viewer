@@ -18,7 +18,7 @@
 //   assists?: { [playerId]: { t: [...], n: [...] } }       // running total
 //   abilities?: { [playerId]: { [abilityClass]: { res: { t, n }, cd: [[start, end|null]] } } }
 // }
-import { isSidearm, ULT_COST, ABILITIES, buySeconds, OT_START, drawVotesNeeded } from "./agents-data.js?v=20261218o";
+import { isSidearm, ULT_COST, ABILITIES, buySeconds, OT_START, drawVotesNeeded } from "./agents-data.js?v=20261218p";
 
 export function normalize(raw) {
   if (!raw || raw.version !== 1) throw new Error("Unsupported replay data (expected version 1).");
@@ -407,7 +407,7 @@ export function placedArt(replay, p) {
   let a = name && agent ? ART.find(e => sqz(e.agent) === agent && sqz(e.name) === name) : null;
   a ??= ART.find(e => e.code && new RegExp(`^(${e.code})$`).test(p.code) && e.re.test(p.cls) && (!agent || sqz(e.agent) === agent));
   a ??= ART.find(e => !e.code && e.re.test(p.cls));
-  return (p._art = a ? { ...a, src: `img/abil/${a.img}.png?v=20261218o` } : null);
+  return (p._art = a ? { ...a, src: `img/abil/${a.img}.png?v=20261218p` } : null);
 }
 // Sage's wall comes as one object per segment: the segments laid together, in order along the wall.
 export function wallGroup(replay, p) {
@@ -427,6 +427,7 @@ export function placedAt(replay, round, time) {
   for (const p of replay.placed || []) {
     if (p.t0 > time) break;
     if (p.t0 < round.start - 0.5 || p.code === "Bomb") continue;
+    if (p.x === 0 && p.y === 0) continue; // invisible controllers parked at the origin (Hush's ult)
     // A pawn with no recorded path (an older saved JSON) would sit frozen where it spawned.
     if (/^Pawn_/.test(p.cls) && !p.path) continue;
     const end = p.t1 ?? round.end;

@@ -62,7 +62,9 @@ fn placed_kind(cp: &str) -> Option<String> {
     }
     let rest = cp.split("/Characters/").nth(1)?;
     let wanted = ["GameObject_", "Zone_", "Patch_", "Pawn_"];
-    if !wanted.iter().any(|w| short.starts_with(w)) || short.contains("TrajectoryWarning") {
+    // Gekko's Dizzy flies as a projectile; keep her so the map can show her travelling.
+    let projectile = short == "Projectile_E_Aggrobot_OrbSpawner";
+    if (!projectile && !wanted.iter().any(|w| short.starts_with(w))) || short.contains("TrajectoryWarning") {
         return None;
     }
     let mut parts = rest.split('/');

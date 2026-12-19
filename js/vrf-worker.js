@@ -1,9 +1,9 @@
 // Parses a .vrf off the main thread: vrfkit (compiled to WebAssembly) reads the file,
 // vrf-model.js turns what it found into the player's replay format.
-import init, { inspect, parse } from "../pkg/vrf_wasm.js?v=20261218o";
-import { buildReplay } from "./vrf-model.js?v=20261218o";
+import init, { inspect, parse } from "../pkg/vrf_wasm.js?v=20261218p";
+import { buildReplay } from "./vrf-model.js?v=20261218p";
 
-const ready = init({ module_or_path: new URL("../pkg/vrf_wasm_bg.wasm?v=20261218o", import.meta.url) });
+const ready = init({ module_or_path: new URL("../pkg/vrf_wasm_bg.wasm?v=20261218p", import.meta.url) });
 
 self.onmessage = async ({ data }) => {
   try {

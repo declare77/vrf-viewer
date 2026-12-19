@@ -1,4 +1,4 @@
-import { isSidearm } from "./agents-data.js?v=20261218o";
+import { isSidearm } from "./agents-data.js?v=20261218p";
 // Turns the WASM parser's raw extraction (wasm/src/lib.rs) into replay schema v1.
 // Pure functions only, so it runs in the worker and in Node tests alike.
 
@@ -361,6 +361,12 @@ export function buildReplay(raw, opts = {}) {
       ...(pawnPath.get(o)?.length ? { path: pawnPath.get(o).sort((a, b) => a[0] - b[0]) } : {}) });
   }
   placed.sort((a, b) => a.t0 - b.t0);
+  // Gekko's Dizzy: the replay keeps where she was thrown and, as her globule, where she landed
+  // (it drops the moment she ends). Fly her in a straight line between the two.
+  for (const d of placed) if (/OrbSpawner/.test(d.cls) && d.t1 != null) {
+    const o = placed.find(q => /Reclaim_Orb_Turret/.test(q.cls) && q.by === d.by && Math.abs(q.t0 - d.t1) < 0.5);
+    if (o) d.path = [[d.t0, d.x, d.y, d.yaw], [d.t1, o.x, o.y, d.yaw]];
+  }
   // Sova's drone dart is fired by the drone, not by Sova: credit it to the drone that was out.
   for (const d of placed) if (!d.by && /Drone_RevealDart/.test(d.cls)) {
     const o = placed.find(q => q.by && q.path && q.code === d.code && q.t0 <= d.t0 && (q.t1 ?? Infinity) >= d.t0 - 1);
