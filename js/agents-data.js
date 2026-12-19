@@ -89,7 +89,9 @@ export const ABILITIES = {
   Harbor: [A("Storm Surge"), A("High Tide"), A("Cove", 1, "timer", { cd: 40 })],
   Clove: [A("Pick-me-up", 1, "none", { cls: "Smonk_BFArmor" }), A("Meddle", 1, "none", { cls: "Smonk_DebuffKnife" }),
     A("Ruse", 2, "timer", { cd: 40, cls: "Smonk_E_MapTargetSmoke" })],
-  Miks: [A("M-pulse", 2), A("Harmonize"), A("Waveform", 2)],
+  // Miks (codename Iris). Waveform's 40 s comes from three 13.11 replays.
+  Miks: [A("M-pulse", 2, "none", { cls: "Iris_Thumper" }), A("Harmonize", 1, "none", { cls: "Iris_Harmonize" }),
+    A("Waveform", 2, "timer", { cd: 40, cls: "Iris_E_MT_Smoke" })],
   // Sentinels
   Sage: [A("Barrier Orb"), A("Slow Orb", 2), A("Healing Orb", 1, "timer", { cd: 45 })],
   Cypher: [A("Trapwire", 2), A("Cyber Cage", 2), A("Spycam", 1, "conditional_timer", { cd: 45, cdShort: 15 })],
